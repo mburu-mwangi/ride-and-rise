@@ -52,7 +52,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK (preinstalled on the runner)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ls "$ANDROID_HOME/platforms" || true
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-37" || echo "::warning::could not preinstall android-37; Gradle will try"
       - name: Build signed APK
         run: android-app/build.sh "${{ github.run_number }}" "1.0.${{ github.run_number }}"
       - name: Publish release
