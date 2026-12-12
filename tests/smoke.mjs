@@ -1,0 +1,125 @@
+// Smoke test for Ride & Rise, run by GitHub Actions before each Android build.
+// Simulates GPS movement in Chrome and in a mocked Android (Capacitor) shell,
+// and fails on any script error.
+import { chromium } from 'playwright';
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer(async (req, res) => {
+  try {
+    const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const f = path.join(root, p === '/' ? 'index.html' : p);
+    if (!f.startsWith(root)) throw new Error('bad path');
+    res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });
+    res.end(await readFile(f));
+  } catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const base = `http://localhost:${server.address().port}/index.html`;
+await mkdir('shots', { recursive: true });
+
+const errors = [];
+const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
+const ok = m => console.log('ok:', m);
+const browser = await chromium.launch();
+
+async function newPage(native) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: -1.2921, longitude: 36.8219, accuracy: 8 }, permissions: ['geolocation'] });
+  if (native) {
+    await ctx.addInitScript(() => {
+      const watchers = {}; let n = 0;
+      window.__emit = (lat, lon) => Object.values(watchers).forEach(cb => cb({ latitude: lat, longitude: lon, accuracy: 6, time: Date.now() }));
+      window.__watchers = () => Object.keys(watchers).length;
+      const mocks = {
+        BackgroundGeolocation: { addWatcher: async (o, cb) => { watchers[++n] = cb; window.__opts = o; return String(n); }, removeWatcher: async ({ id }) => { delete watchers[id]; }, openSettings: async () => {} },
+        LocalNotifications: { checkPermissions: async () => ({ display: 'prompt' }), requestPermissions: async () => ({ display: 'granted' }) },
+        App: { addListener: () => ({ remove() {} }), minimizeApp: async () => {} }
+      };
+      window.Capacitor = { isNativePlatform: () => true, registerPlugin: name => mocks[name] };
+    });
+  }
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push((native ? '[native] ' : '[web] ') + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errors.push((native ? '[native] ' : '[web] ') + m.text()); });
+  return { ctx, page };
+}
+const dist = async page => parseFloat(await page.textContent('#lDist'));
+
+// 1. Every tab renders.
+{
+  const { ctx, page } = await newPage(false);
+  for (const v of ['today', 'track', 'workouts', 'stretch', 'progress']) {
+    await page.goto(base + '#' + v); await page.waitForTimeout(400);
+    await page.screenshot({ path: `shots/${v}.png`, fullPage: true });
+    const w = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (w > 390) fail(`${v} is wider than the phone screen (${w}px)`); else ok(`${v} renders, fits 390px`);
+  }
+  await ctx.close();
+}
+
+// 2. Browser GPS: move ~12 m per second and check distance accumulates.
+{
+  const { ctx, page } = await newPage(false);
+  await page.goto(base + '#track'); await page.waitForTimeout(300);
+  await page.click('[data-a=start]'); await page.waitForTimeout(1200);
+  let lat = -1.2921;
+  for (let i = 0; i < 25; i++) { lat += 0.000108; await ctx.setGeolocation({ latitude: lat, longitude: 36.8219, accuracy: 8 }); await page.waitForTimeout(1000); }
+  await page.waitForTimeout(500);
+  const d = await dist(page), gps = await page.textContent('#gps span');
+  await page.screenshot({ path: 'shots/track-web-riding.png' });
+  if (d >= 0.2 && d <= 0.4) ok(`browser GPS distance ${d} km (expected ~0.29)`); else fail(`browser GPS distance ${d} km, expected ~0.29. GPS line: ${gps}`);
+  await page.click('[data-a=finish]'); await page.waitForTimeout(300);
+  const v = parseFloat(await page.inputValue('#fKm'));
+  if (Math.abs(v - d) < 0.06) ok(`finish sheet pre-filled with ${v} km`); else fail(`finish sheet shows ${v}, live showed ${d}`);
+  await page.click('[data-a=f-save]'); await page.waitForTimeout(300);
+  await page.screenshot({ path: 'shots/saved.png' });
+  await page.click('[data-a=sheet-close]');
+  await page.goto(base + '#progress'); await page.waitForTimeout(300);
+  if ((await page.textContent('#history')).includes('Ride')) ok('ride saved to history'); else fail('ride missing from history');
+  await ctx.close();
+}
+
+// 3. Android shell: background GPS plugin feeds positions; also the screen-locked case.
+{
+  const { ctx, page } = await newPage(true);
+  await page.goto(base + '#track'); await page.waitForTimeout(300);
+  await page.click('[data-a=start]'); await page.waitForTimeout(800);
+  if (await page.evaluate(() => window.__watchers()) === 1) ok('native background watcher started'); else fail('native watcher not started');
+  const opts = await page.evaluate(() => window.__opts);
+  if (opts && opts.backgroundMessage) ok('watcher has background notification text'); else fail('watcher missing backgroundMessage (would stop when screen locks)');
+  let lat = -1.2921;
+  for (let i = 0; i < 30; i++) { lat += 0.00009; await page.evaluate(([a]) => window.__emit(a, 36.8219), [lat]); await page.waitForTimeout(650); }
+  const d = await dist(page);
+  if (d >= 0.25 && d <= 0.36) ok(`native GPS distance ${d} km (expected ~0.30)`); else fail(`native GPS distance ${d}, expected ~0.30`);
+  const note = await page.textContent('#trackNote');
+  if (/pocket/.test(note)) ok('Android note shown'); else fail('Android note not shown');
+  await page.screenshot({ path: 'shots/track-native.png' });
+  await page.click('[data-a=finish]'); await page.click('[data-a=f-save]'); await page.waitForTimeout(300);
+  if (await page.evaluate(() => window.__watchers()) === 0) ok('native watcher stopped after save'); else fail('native watcher still running after save');
+  await page.goto(base + '#progress'); await page.waitForTimeout(300);
+  if (await page.isHidden('#getApp')) ok('download card hidden inside the app'); else fail('download card shown inside the app');
+  await ctx.close();
+}
+
+// 4. Guided workout and stretches.
+{
+  const { ctx, page } = await newPage(false);
+  await page.goto(base + '#workouts'); await page.waitForTimeout(300);
+  await page.click('[data-a=plan][data-id=abs]'); await page.waitForTimeout(500);
+  await page.screenshot({ path: 'shots/workout-ready.png' });
+  for (let i = 0; i < 4; i++) { await page.locator('#player [data-a=pl-skip], #player [data-a=pl-next]').first().click(); await page.waitForTimeout(250); }
+  await page.screenshot({ path: 'shots/workout-step.png' });
+  await page.click('[data-a=pl-quit]'); await page.click('[data-a=pl-endno]');
+  if (await page.isHidden('#player')) ok('workout player opens, steps and closes'); else fail('workout player did not close');
+  await page.goto(base + '#stretch'); await page.waitForTimeout(300);
+  await page.click('[data-a=rout][data-id=ride]'); await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/stretch.png' });
+  if (await page.isVisible('#player')) ok('post-ride stretches start'); else fail('stretches did not start');
+  await ctx.close();
+}
+
+await browser.close(); server.close();
+if (errors.length) { fail('script errors:\n  ' + errors.join('\n  ')); }
+console.log(process.exitCode ? 'SMOKE TEST FAILED' : 'SMOKE TEST PASSED');

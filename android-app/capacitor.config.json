@@ -1,0 +1,15 @@
+{
+  "appId": "io.github.mburumwangi.rideandrise",
+  "appName": "Ride & Rise",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true,
+    "resolveServiceWorkerRequests": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

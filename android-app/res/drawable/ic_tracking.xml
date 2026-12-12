@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: white bicycle on transparent, required for Android status bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M2.5,16a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0M14.5,16a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0M6,16l4,-7h6l2,7M10,9l3,7H6M14,5.5h3"/>
+</vector>

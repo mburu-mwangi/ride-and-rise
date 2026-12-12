@@ -220,7 +220,7 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
           <p class="gps" id="gps"><i></i><span>GPS starts when you press Start.</span></p>
         </div>
         <div class="ctrl" id="ctrl"></div>
-        <p class="note">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed and time.</p>
+        <p class="note" id="trackNote">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed and time.</p>
       </div>
       <div class="card">
         <h2>Add a past session</h2>
@@ -291,6 +291,16 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
         </form>
         <p class="note" id="sync"></p>
         <div id="backup" hidden style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px"><button class="btn ghost" data-a="export">Back up data</button><label class="btn ghost" style="color:inherit;font-size:16px">Restore backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+      </div>
+      <div class="card span2" id="getApp" style="border-top:8px solid var(--red)"><h2>Get the Android app</h2>
+        <p style="max-width:46em">The app records rides, runs and walks with your phone locked in a pocket or bag, the way Strava does. Chrome can only use GPS while the screen is on.</p>
+        <p><a class="btn" style="background:var(--red);color:#fff;text-decoration:none" href="https://github.com/mburu-mwangi/ride-and-rise/releases/latest/download/ride-and-rise.apk">Download the app (APK)</a></p>
+        <ol class="ex" style="max-width:46em">
+          <li>Open the downloaded file. If Android blocks it, tap <b>Settings</b> and allow installs from Chrome, then go back and tap <b>Install</b>.</li>
+          <li>Open Ride &amp; Rise. On your first ride, allow location <b>while using the app</b> with <b>precise location</b> on, and allow notifications.</li>
+          <li>In your phone’s Settings → Apps → Ride &amp; Rise → Battery, choose <b>Unrestricted</b> so the phone doesn’t stop it mid-ride.</li>
+          <li>To bring your history across, tap <b>Back up data</b> on this page, then in the app tap <b>Restore backup</b> and pick the file.</li>
+        </ol>
       </div>
       <div class="card span2"><h2>History</h2><div id="history"></div></div>
     </div>
@@ -389,6 +399,10 @@ const ROUT=[
  {id:'back',n:'Lower back relief',d:'Gentle moves for a stiff back after a long ride or a day of sitting.',s:['knees','catcow','child','cobra','twist','fig4']}
 ];
 
+const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
+const plugs={};
+function plug(n){if(!NATIVE)return null;if(!plugs[n]){try{plugs[n]=CAP.registerPlugin?CAP.registerPlugin(n):(CAP.Plugins||{})[n]}catch(e){plugs[n]=(CAP.Plugins||{})[n]}}return plugs[n]||null}
+let hiddenAt=0;
 let items=new Map(),db=null,uid=null,lv=0,per=7,tType='ride',live=null,watch=null,wl=null,pl=null,ac=null,undoFn=null,toastT=0;
 
 /* ---------- storage ---------- */
@@ -462,7 +476,12 @@ function beep(f,d){try{ac=ac||new (window.AudioContext||window.webkitAudioContex
 function speak(t){if(!P().voice)return;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}catch(e){}}
 async function wake(){try{if(navigator.wakeLock&&!wl)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function unwake(){if(live||pl)return;try{wl&&wl.release()}catch(e){}wl=null}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(live||pl)){wl=null;wake()}});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
+  if(live||pl){wl=null;wake()}
+  if(!NATIVE&&live&&!live.paused&&hiddenAt&&Date.now()-hiddenAt>60000)sheet(`<h2>GPS paused while the screen was off</h2><p style="margin:0">Chrome stops location when the phone locks, so the ${hms((Date.now()-hiddenAt)/1000)} the screen was off is counted as a straight line between the two points. You can correct the distance when you finish.</p><p class="mute" style="margin:0">To record with the phone in your pocket, use the Android app: Progress → Get the Android app.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>`);
+  hiddenAt=0;
+});
 
 /* ---------- toast and sheet ---------- */
 function toast(msg,undo){const t=$('#toast');undoFn=undo||null;t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button data-a="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;undoFn=null},5000)}
@@ -558,8 +577,10 @@ function renderProgress(){
   $('#wList').innerHTML=ws.slice(0,6).map((o,i)=>{const nx=ws[i+1],d=nx?o.kg-nx.kg:0;return`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span>${new Date(o.date+'T12:00').toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}</span><span class="num">${o.kg.toFixed(1)} kg${nx?` <small>${d>0?'+':''}${d.toFixed(1)}</small>`:''}</span><button class="x" data-a="del" data-id="${esc(o.id)}" aria-label="Delete weight entry">×</button></div>`}).join('');
   if(!$('#prof').contains(document.activeElement)){$('#pKg').value=p.kg;$('#pCm').value=p.cm;$('#pUnit').value=p.unit;$('#pGoal').value=Math.round(toU(p.goal));$('#pRest').value=p.rest;$('#pVoice').checked=!!p.voice}
   $('#pGoalL').textContent='Weekly ride goal ('+du()+')';
-  $('#backup').hidden=!!db||window.top!==window.self;if($('#backup').hidden)$('#backup').style.display='none';else $('#backup').style.display='flex';
-  $('#sync').textContent=db?'Saved to your Claude account, so it follows you to any device where you open this page.':'Saved in this browser on this device.';
+  const showBk=!db&&window.top===window.self;$('#backup').style.display=showBk?'flex':'none';
+  $('#getApp').style.display=NATIVE?'none':'';
+  if(NATIVE&&!$('#pasteBtn')){$('#backup').querySelector('[data-a=export]').textContent='Copy backup';$('#backup').insertAdjacentHTML('beforeend','<button class="btn ghost" id="pasteBtn" data-a="paste-open">Paste backup</button>')}
+  $('#sync').textContent=db?'Saved to your Claude account, so it follows you to any device where you open this page.':(NATIVE?'Saved in the app on this phone. Copy a backup now and then.':'Saved in this browser on this device.');
   const R=realLogs().sort((a,b)=>b.start-a.start);
   $('#history').innerHTML=R.length?R.slice(0,40).map(o=>rowH(o,true)).join(''):'<p class="mute">Your saved rides, runs, walks, workouts and stretches will be listed here.</p>';
 }
@@ -569,13 +590,35 @@ function saveLive(){try{live?localStorage.setItem(LL,JSON.stringify(live)):local
 const elapsed=()=>live?live.acc+(live.paused?0:Date.now()-live.rs):0;
 function hav(a,b){const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))}
 function startGps(){
+  if(NATIVE)return startNativeGps();
   if(!navigator.geolocation){live.gps='off';return}
   try{watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch(e){live.gps='off'}
 }
+// Android app: a foreground location service keeps recording with the screen off or the phone in a pocket.
+async function startNativeGps(){
+  const BG=plug('BackgroundGeolocation');if(!BG){live.gps='off';return}
+  try{const LN=plug('LocalNotifications');if(LN){const s=await LN.checkPermissions();if(s.display!=='granted')await LN.requestPermissions()}}catch(e){}
+  if(!live)return;
+  try{
+    const id=await BG.addWatcher({backgroundTitle:'Recording your '+TYPES[live.type].n.toLowerCase(),backgroundMessage:'Ride & Rise is measuring your distance. Tap to open.',requestPermissions:true,stale:false,distanceFilter:5},
+      (loc,err)=>{
+        if(err){if(live&&err.code==='NOT_AUTHORIZED'){live.gps='off';permSheet()}return}
+        if(loc)onPos({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy==null?20:loc.accuracy},timestamp:loc.time||Date.now()});
+      });
+    if(live)watch={native:id};else BG.removeWatcher({id}).catch(()=>{});
+  }catch(e){if(live)live.gps='off'}
+}
+function clearGps(){
+  if(watch==null)return;
+  if(watch.native!=null){const BG=plug('BackgroundGeolocation');BG&&BG.removeWatcher({id:watch.native}).catch(()=>{})}
+  else if(navigator.geolocation)navigator.geolocation.clearWatch(watch);
+  watch=null;
+}
+function permSheet(){sheet(`<h2>Location is switched off</h2><p style="margin:0">Ride &amp; Rise needs your location to measure distance. In the settings that open, choose <b>Permissions → Location → Allow only while using the app</b>, and switch on <b>Use precise location</b>.</p><div class="acts"><button class="btn" data-a="open-settings">Open settings</button><button class="btn ghost" data-a="sheet-close">Not now</button></div>`)}
 function onPos(p){
   if(!live)return;const c=p.coords;live.accu=Math.round(c.accuracy);live.gps='on';
   if(live.paused){live.last=null;return}
-  if(c.accuracy>35)return;
+  if(c.accuracy>50)return;
   const pt={lat:c.latitude,lon:c.longitude,t:p.timestamp||Date.now()};
   if(live.last){const d=hav(live.last,pt),dt=(pt.t-live.last.t)/1000;if(dt<=0)return;
     if(d/dt*3600>{ride:90,run:30,walk:12}[live.type]){live.last=pt;return}
@@ -584,7 +627,7 @@ function onPos(p){
 }
 function onErr(e){if(!live)return;if(e.code===1||(e.code===2&&live.gps!=='on'))live.gps='off'}
 function startLive(t){if(live)return;tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
-function stopLive(){if(watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(watch);watch=null;live=null;saveLive();unwake();renderTrack()}
+function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack()}
 function finishSheet(){
   if(!live.paused){live.acc=elapsed();live.paused=true;live.last=null;saveLive()}
   renderTrack();const t=live.type,sec=elapsed()/1000;
@@ -678,7 +721,11 @@ document.addEventListener('click',e=>{
     case 'del':{const o=items.get(id);if(!o)break;del(id);toast('Deleted',()=>put(o));break}
     case 'undo':undoFn&&undoFn();undoFn=null;$('#toast').hidden=true;break;
     case 'per':per=+b.dataset.p;renderProgress();break;
-    case 'export':{const blob=new Blob([JSON.stringify({app:'ride-rise',v:1,saved:Date.now(),items:[...items.values()]},null,1)],{type:'application/json'});const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='ride-rise-backup-'+dk(Date.now())+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);break}
+    case 'open-settings':{closeSheet();const BG=plug('BackgroundGeolocation');BG&&BG.openSettings().catch(()=>{});break}
+    case 'paste-open':sheet(`<h2>Paste a backup</h2><p class="mute" style="margin:0">Paste the text you copied with “Copy backup”.</p><textarea id="pasteBox" rows="6" style="width:100%;font:14px/1.4 monospace;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)"></textarea><div class="acts"><button class="btn" data-a="paste-go">Restore</button><button class="btn ghost" data-a="sheet-close">Cancel</button></div>`);break;
+    case 'paste-go':closeSheet();restoreText($('#pasteBox')?$('#pasteBox').value:'');break;
+    case 'export':if(NATIVE){const txt=JSON.stringify({app:'ride-rise',v:1,saved:Date.now(),items:[...items.values()]});navigator.clipboard.writeText(txt).then(()=>toast('Backup copied. Paste it into a note or message to yourself.'),()=>toast('Could not copy the backup'));break}
+    {const blob=new Blob([JSON.stringify({app:'ride-rise',v:1,saved:Date.now(),items:[...items.values()]},null,1)],{type:'application/json'});const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='ride-rise-backup-'+dk(Date.now())+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);break}
     case 'pl-pause':if(pl.paused){const d=Date.now()-pl.paused;if(pl.end)pl.end+=d;pl.ws+=d;pl.pz+=d;pl.paused=0}else pl.paused=Date.now();drawPl();break;
     case 'pl-next':case 'pl-skip':if(pl.paused){pl.pz+=Date.now()-pl.paused;pl.paused=0}if(pl.phase==='work')nextPl();else go(pl.i,'work');break;
     case 'pl-back':if(pl.paused){pl.pz+=Date.now()-pl.paused;pl.paused=0}go(Math.max(0,pl.phase==='work'?pl.i:pl.i-1),'ready');break;
@@ -701,10 +748,12 @@ $('#wForm').addEventListener('submit',e=>{e.preventDefault();const kg=+$('#wKg')
 $('#prof').addEventListener('submit',e=>{e.preventDefault();const unit=$('#pUnit').value,g=+$('#pGoal').value||60,f=unit==='mi'?1/0.621371:1;
   put({...P(),kg:+$('#pKg').value||75,cm:+$('#pCm').value||175,unit,goal:Math.round(g*f*10)/10,rest:Math.min(120,Math.max(5,+$('#pRest').value||20)),voice:$('#pVoice').checked});document.activeElement&&document.activeElement.blur();renderProgress();toast('Saved')});
 window.addEventListener('hashchange',route);
-$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const d=JSON.parse(await f.text());if(!d||d.app!=='ride-rise'||!Array.isArray(d.items))throw 0;let n=0;
+function restoreText(t){
+  try{const d=JSON.parse(t);if(!d||d.app!=='ride-rise'||!Array.isArray(d.items))throw 0;let n=0;
     d.items.forEach(o=>{if(o&&typeof o.id==='string'&&typeof o.kind==='string'){put({...o});n++}});toast('Restored '+n+' entries')}
-  catch(x){toast('That file isn’t a Ride & Rise backup')}});
+  catch(x){toast('That isn’t a Ride & Rise backup')}
+}
+$('#imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;restoreText(await f.text())});
 
 /* ---------- boot ---------- */
 loadLocal();
@@ -714,7 +763,11 @@ route();render();
 setInterval(()=>{if(live&&!$('#v-track').hidden)tickLive();if(pl)tickPl()},250);
 connect();
 // Installable offline app when served from its own https address (not inside claude.ai's frame).
-try{if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+if(NATIVE){
+  $('#trackNote').textContent='You can lock your phone and put it in your pocket: recording carries on, with a notification showing. Don’t swipe the app away from your recent apps while recording. Calories are estimates from your weight, speed and time.';
+  const A=plug('App');if(A)A.addListener('backButton',()=>{if(!$('#sheet').hidden)closeSheet();else if(pl){if(pl.done)closePl();else{pl.q=true;drawPl()}}else if(location.hash&&location.hash!=='#today')nav('today');else A.minimizeApp()});
+}
+try{if(!NATIVE&&'serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
 </body>
