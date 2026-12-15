@@ -50,7 +50,7 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
 // 1. Every tab renders.
 {
   const { ctx, page } = await newPage(false);
-  for (const v of ['today', 'track', 'workouts', 'stretch', 'progress']) {
+  for (const v of ['today', 'track', 'workouts', 'stretch', 'friends', 'progress']) {
     await page.goto(base + '#' + v); await page.waitForTimeout(400);
     await page.screenshot({ path: `shots/${v}.png`, fullPage: true });
     const w = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -69,6 +69,7 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.waitForTimeout(500);
   const d = await dist(page), gps = await page.textContent('#gps span');
   await page.screenshot({ path: 'shots/track-web-riding.png' });
+  if (await page.isVisible('#liveMap .leaflet-container')) ok('live route map shows in Chrome'); else fail('live route map missing in Chrome');
   if (d >= 0.2 && d <= 0.4) ok(`browser GPS distance ${d} km (expected ~0.29)`); else fail(`browser GPS distance ${d} km, expected ~0.29. GPS line: ${gps}`);
   await page.click('[data-a=finish]'); await page.waitForTimeout(300);
   const v = parseFloat(await page.inputValue('#fKm'));
@@ -100,6 +101,14 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   if (await page.evaluate(() => window.__watchers()) === 0) ok('native watcher stopped after save'); else fail('native watcher still running after save');
   await page.goto(base + '#progress'); await page.waitForTimeout(300);
   if (await page.isHidden('#getApp')) ok('download card hidden inside the app'); else fail('download card shown inside the app');
+  await ctx.close();
+}
+
+// 3b. Without a Firebase config, Friends explains it isn't switched on and nothing breaks.
+{
+  const { ctx, page } = await newPage(false);
+  await page.goto(base + '#friends'); await page.waitForTimeout(300);
+  if (/switched on yet/.test(await page.textContent('#friendsBody'))) ok('Friends tab handles missing config'); else fail('Friends tab without config looks wrong');
   await ctx.close();
 }
 

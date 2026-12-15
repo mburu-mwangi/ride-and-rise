@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 /* VOICE everyday and energetic: a training partner in your pocket
    IDEA a bike computer and a race jersey: one red field, big confident numbers
@@ -164,12 +165,38 @@ th{font-size:13px;color:var(--mute);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabh) + 16px + env(safe-area-inset-bottom,0px));z-index:70;background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);font-size:15px}
 .toast[hidden]{display:none}
 .toast button{background:none;border:0;color:inherit;font:700 15px Inter,sans-serif;text-decoration:underline;min-height:36px;cursor:pointer}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav.tabs a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:var(--tabh);color:var(--mute);text-decoration:none;font:600 12px Inter,sans-serif}
 nav.tabs a[aria-current=page]{color:var(--red)}
 nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .note{font-size:14px;color:var(--mute);margin-top:10px}
-@media(min-width:900px){nav.tabs{left:50%;right:auto;transform:translateX(-50%);width:560px;bottom:12px;border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.12)}}
+.map{height:260px;border-radius:16px;overflow:hidden;background:var(--card);position:relative;z-index:0}
+.map.tall{height:min(50vh,420px)}
+.map .cap{position:absolute;left:10px;bottom:10px;z-index:500;background:rgba(255,255,255,.92);color:#141414;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px}
+.leaflet-container{font:13px Inter,sans-serif}
+.row.tap{cursor:pointer}
+.row.tap:hover b{text-decoration:underline}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:800 16px Archivo,sans-serif;color:#fff;flex:none;background:var(--wo)}
+.frow{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.frow:last-child{border-bottom:0}
+.frow>div{flex:1 1 140px}
+.frow small{display:block}
+.frow .btn{min-height:40px;padding:0 16px;font-size:15px}
+.lb{display:grid;gap:12px}
+.lb .l{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.lb .l .bar{grid-column:2/4;height:8px}
+.lb .l.me b{color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr));gap:12px}
+.stats div{border-top:2px solid var(--line);padding-top:6px}
+.stats .num{font-size:24px;display:block;white-space:nowrap}
+.err{color:var(--red);font-size:15px;margin:0;font-weight:600}
+.linkbtn{background:none;border:0;color:inherit;font:600 15px Inter,sans-serif;text-decoration:underline;cursor:pointer;padding:0;min-height:44px}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--card)}
+.pill i{width:8px;height:8px;border-radius:50%;background:#3ddc84}
+.pill.off i{background:#999}
+.split{width:100%}
+.split td,.split th{padding:7px 6px}
+@media(min-width:900px){nav.tabs{left:50%;right:auto;transform:translateX(-50%);width:640px;bottom:12px;border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 24px rgba(0,0,0,.12)}}
 @media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "r" "f" "b"}.figs{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.btn:active,.qb:active{transform:none}}
 </style>
@@ -219,6 +246,7 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
           </div>
           <p class="gps" id="gps"><i></i><span>GPS starts when you press Start.</span></p>
         </div>
+        <div class="map" id="liveMap" hidden style="margin-top:14px"></div>
         <div class="ctrl" id="ctrl"></div>
         <p class="note" id="trackNote">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed and time.</p>
       </div>
@@ -307,6 +335,13 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
   </div>
 </section>
 
+<section class="view" id="v-friends" hidden>
+  <div class="wrap">
+    <div class="top"><h1>Friends</h1><span class="pill" id="syncPill" hidden></span></div>
+    <div id="friendsBody"></div>
+  </div>
+</section>
+
 </main>
 
 <nav class="tabs" aria-label="Sections">
@@ -314,6 +349,7 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
   <a href="#track" data-tab="track"><svg viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h6l2 7M10 9l3 7H6M14 5.5h3"/></svg>Track</a>
   <a href="#workouts" data-tab="workouts"><svg viewBox="0 0 24 24"><path d="M3 10v4M6.5 7v10M17.5 7v10M21 10v4M6.5 12h11"/></svg>Workouts</a>
   <a href="#stretch" data-tab="stretch"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><path d="M4 9.5l8 1.5 8-1.5M12 11v4l-4 6M12 15l4 6"/></svg>Stretch</a>
+  <a href="#friends" data-tab="friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16.5 14.3c2.9.2 5 2.2 5 5.2"/></svg>Friends</a>
   <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24"><path d="M5 20v-8M11 20V5M17 20v-5M3 20h18"/></svg>Progress</a>
 </nav>
 
@@ -321,6 +357,9 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
 <div class="sheetwrap" id="sheet" hidden><div class="sheet" id="sheetBody" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="firebase-config.js"></script>
+<script src="vendor/firebase.js"></script>
+<script src="vendor/leaflet.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -403,28 +442,121 @@ const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlat
 const plugs={};
 function plug(n){if(!NATIVE)return null;if(!plugs[n]){try{plugs[n]=CAP.registerPlugin?CAP.registerPlugin(n):(CAP.Plugins||{})[n]}catch(e){plugs[n]=(CAP.Plugins||{})[n]}}return plugs[n]||null}
 let hiddenAt=0;
-let items=new Map(),db=null,uid=null,lv=0,per=7,tType='ride',live=null,watch=null,wl=null,pl=null,ac=null,undoFn=null,toastT=0;
+let items=new Map(),lv=0,per=7,tType='ride',live=null,watch=null,wl=null,pl=null,ac=null,undoFn=null,toastT=0;
 
-/* ---------- storage ---------- */
+/* ---------- storage: this device, plus the user's Firebase account when signed in ---------- */
+let fb=null,user=null,me,unsubs=[],frs=[],fFeed={},fProf={},fUnsub={},adoptQ=null,serverIds=null,authMode='in',authBusy=false,authErr='',fKey='',routeDelT={};
+const OWN='rideRise.owner.v1';
 function loadLocal(){try{JSON.parse(localStorage.getItem(LS)||'[]').forEach(o=>items.set(o.id,o))}catch(e){}try{lv=+(localStorage.getItem('rideRise.lv')||0)||0}catch(e){}try{live=JSON.parse(localStorage.getItem(LL)||'null')}catch(e){live=null}}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify([...items.values()]))}catch(e){}}
-const col=()=>db.collection('data/users/'+uid);
-function put(o){if(!db)o._p=1;else delete o._p;items.set(o.id,o);saveLocal();render();if(db){col().doc(o.id).set(o).catch(()=>toast('Could not sync. Saved on this device.'))}}
-function del(id){items.delete(id);saveLocal();render();if(db){col().doc(id).delete().catch(()=>{})}}
-async function connect(){
+const clean=o=>{const c=JSON.parse(JSON.stringify(o));delete c._p;delete c.ex;return c};
+const SHARE=k=>k==='act'||k==='wo'||k==='st';
+const fdoc=(...p)=>FB.doc(fb.fs,...p);
+const fcol=(...p)=>FB.collection(fb.fs,...p);
+
+// Local route store (IndexedDB): routes are too big for localStorage.
+const idb=(()=>{let op;const open=()=>op||(op=new Promise((res,rej)=>{const r=indexedDB.open('rideRise',1);r.onupgradeneeded=()=>r.result.createObjectStore('routes');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=(m,f)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction('routes',m),q=f(t.objectStore('routes'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+  return{get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),clear:()=>tx('readwrite',s=>s.clear())}})();
+
+function cloudPut(o){
+  if(!user||!fb)return;const c=clean(o);
+  FB.setDoc(fdoc('users',user.uid,'items',c.id),c).catch(e=>console.warn('sync',e));
+  if(SHARE(c.kind))shareFeed(c);
+  if(c.kind==='ch'&&me)FB.setDoc(fdoc('profiles',user.uid),{chDone:(c.done||[]).length},{merge:true}).catch(()=>{});
+}
+// What friends see: the summary, and the route with its first and last 200 m removed.
+async function shareFeed(c){
+  if(!user)return;const uid=user.uid,f={id:c.id,kind:c.kind,start:c.start,dur:c.dur||0,kcal:c.kcal||0};
+  ['type','name','km','note'].forEach(k=>{if(c[k]!=null&&c[k]!=='')f[k]=c[k]});
+  if(c.rt){try{const r=await getRoute(c.id);if(r&&r.p){const s=trimRoute(decPoly(r.p));if(s.length>1)f.route=encPoly(s)}}catch(e){}}
+  if(user&&user.uid===uid)FB.setDoc(fdoc('users',uid,'feed',c.id),f).catch(()=>{});
+}
+function put(o){if(!user)o._p=1;else delete o._p;if(routeDelT[o.id]){clearTimeout(routeDelT[o.id]);delete routeDelT[o.id]}items.set(o.id,o);saveLocal();render();cloudPut(o)}
+function del(id){
+  items.delete(id);saveLocal();render();const u=user&&user.uid;
+  if(u){FB.deleteDoc(fdoc('users',u,'items',id)).catch(()=>{});FB.deleteDoc(fdoc('users',u,'feed',id)).catch(()=>{})}
+  // Keep the route a few seconds so Undo can bring it back.
+  routeDelT[id]=setTimeout(()=>{delete routeDelT[id];idb.del(id).catch(()=>{});if(u&&user&&user.uid===u)FB.deleteDoc(fdoc('users',u,'routes',id)).catch(()=>{})},8000);
+}
+async function saveRoute(id,r){try{await idb.set(id,r)}catch(e){}if(user&&fb)FB.setDoc(fdoc('users',user.uid,'routes',id),r).catch(()=>{})}
+async function getRoute(id){
+  let r=null;try{r=await idb.get(id)}catch(e){}if(r)return r;
+  if(user&&fb){try{const s=await FB.getDoc(fdoc('users',user.uid,'routes',id));if(s.exists()){r=s.data();idb.set(id,r).catch(()=>{});return r}}catch(e){}}
+  return null;
+}
+function wipeLocal(){items=new Map();saveLocal();idb.clear().catch(()=>{});try{localStorage.removeItem(OWN)}catch(e){}}
+
+/* Google encoded polyline (precision 5), also used for time offsets. */
+function encNum(v,o){v=v<0?~(v<<1):v<<1;while(v>=0x20){o.push(String.fromCharCode((0x20|(v&0x1f))+63));v>>=5}o.push(String.fromCharCode(v+63))}
+function decNums(s){const r=[];let i=0;while(i<s.length){let sh=0,v=0,c;do{c=s.charCodeAt(i++)-63;v|=(c&0x1f)<<sh;sh+=5}while(c>=0x20&&i<s.length);r.push(v&1?~(v>>1):v>>1)}return r}
+function encPoly(pts){const o=[];let a=0,b=0;for(const p of pts){const x=Math.round(p[0]*1e5),y=Math.round(p[1]*1e5);encNum(x-a,o);encNum(y-b,o);a=x;b=y}return o.join('')}
+function decPoly(s){const n=decNums(s||''),o=[];let a=0,b=0;for(let i=0;i+1<n.length;i+=2){a+=n[i];b+=n[i+1];o.push([a/1e5,b/1e5])}return o}
+function encTimes(ts){const o=[];let a=0;for(const t of ts){encNum(t-a,o);a=t}return o.join('')}
+function decTimes(s){let a=0;return decNums(s||'').map(d=>a+=d)}
+const ll=p=>({lat:p[0],lon:p[1]});
+function trimRoute(pts,cut){cut=cut||0.2;if(pts.length<2)return[];const c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+hav(ll(pts[i-1]),ll(pts[i])));const tot=c[c.length-1];if(tot<cut*3)return[];return pts.filter((p,i)=>c[i]>=cut&&c[i]<=tot-cut)}
+
+/* ---------- Firebase ---------- */
+function initCloud(){
+  const emu=/[?&]emu=1/.test(location.search),cfg=emu?{apiKey:'demo-key',authDomain:'localhost',projectId:'demo-rr',appId:'1:1:web:1'}:window.RR_FIREBASE;
+  if(!window.FB||!cfg||!cfg.apiKey)return;
   try{
-    if(!window.claude||!window.claude.use)return;
-    const [d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
-    if(!d||!u)return;const id=await u.id();if(!id)return;db=d;uid=id;
-    col().onSnapshot(s=>{
-      if(s.metadata&&s.metadata.fromCache)return;
-      const pend=[...items.values()].filter(o=>o._p);const m=new Map();
-      s.docs.forEach(x=>{const o={...x.data()};if(o.id)m.set(o.id,o)});
-      pend.forEach(o=>{if(!m.has(o.id)){const c={...o};delete c._p;m.set(c.id,c);col().doc(c.id).set(c).catch(()=>{})}});
-      items=m;saveLocal();render();
-    },()=>{});
-    render();
-  }catch(e){}
+    const app=FB.initializeApp(cfg);
+    const auth=FB.initializeAuth(app,{persistence:[FB.indexedDBLocalPersistence,FB.browserLocalPersistence]});
+    let fs;try{fs=FB.initializeFirestore(app,{localCache:FB.persistentLocalCache({tabManager:FB.persistentMultipleTabManager()})})}catch(e){fs=FB.initializeFirestore(app,{})}
+    if(emu){FB.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});FB.connectFirestoreEmulator(fs,'127.0.0.1',8080);window.RRT={fb:{app,auth,fs},FB,items:()=>items,user:()=>user}}
+    fb={app,auth,fs};FB.onAuthStateChanged(auth,onUser);render();
+  }catch(e){console.warn('Cloud sync unavailable',e);fb=null}
+}
+function stopCloud(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];Object.values(fUnsub).forEach(f=>{try{f()}catch(e){}});fUnsub={};fFeed={};fProf={};frs=[];me=undefined;serverIds=null;adoptQ=null}
+function onUser(u){
+  stopCloud();user=u||null;fKey='';
+  if(!u){render();return}
+  const uid=u.uid;let owner=null;try{owner=localStorage.getItem(OWN)}catch(e){}
+  if(owner&&owner!==uid){wipeLocal()}
+  const local=[...items.values()];
+  if(owner===uid)adoptQ=local.filter(o=>o._p);
+  else{local.forEach(o=>{o._p=1});adoptQ=local.some(o=>SHARE(o.kind)||o.kind==='wt')?'ask':local}
+  try{localStorage.setItem(OWN,uid)}catch(e){}
+  if(adoptQ==='ask')askAdopt(local.filter(o=>SHARE(o.kind)).length);
+  unsubs.push(FB.onSnapshot(fcol('users',uid,'items'),{includeMetadataChanges:true},s=>{
+    const m=new Map();s.docs.forEach(d=>{const o=d.data();if(o&&o.id)m.set(o.id,o)});
+    if(!s.metadata.fromCache&&!serverIds){serverIds=new Set(m.keys());setTimeout(flushAdopt,0)}
+    items.forEach((o,id)=>{if(o._p&&!m.has(id))m.set(id,o)});
+    items=m;saveLocal();render();
+  },e=>console.warn('items',e)));
+  unsubs.push(FB.onSnapshot(fdoc('profiles',uid),s=>{me=s.exists()?s.data():false;render()},()=>{}));
+  unsubs.push(FB.onSnapshot(FB.query(fcol('friendships'),FB.where('users','array-contains',uid)),s=>{frs=s.docs.map(d=>({id:d.id,...d.data()}));syncFriends();render()},e=>console.warn('friends',e)));
+  render();
+}
+function askAdopt(n){
+  sheet(`<h2>Add this phone’s sessions to your account?</h2><p style="margin:0">${n?`${n} session${n>1?'s':''} saved here before you signed in. `:''}Add them so they show on all your devices and your friends can see them.</p><div class="acts"><button class="btn" data-a="adopt-yes">Add to my account</button><button class="btn ghost" data-a="adopt-no">Remove from this phone</button></div>`);
+}
+function flushAdopt(){
+  if(!user||!serverIds||!Array.isArray(adoptQ))return;
+  const q=adoptQ,uid=user.uid;adoptQ=[];
+  q.forEach(o=>{if(serverIds.has(o.id)&&(o.kind==='profile'||o.kind==='ch'))return;const c={...o};delete c._p;items.set(c.id,c);
+    if(c.rt)idb.get(c.id).then(r=>{if(r&&user&&user.uid===uid)FB.setDoc(fdoc('users',uid,'routes',c.id),r).catch(()=>{})}).catch(()=>{});
+    cloudPut(c)});
+  saveLocal();render();
+}
+function syncFriends(){
+  if(!user)return;const uid=user.uid,other=f=>f.users.find(x=>x!==uid);
+  const ids=new Set(frs.filter(f=>f.status==='accepted').map(other));
+  Object.keys(fUnsub).forEach(id=>{if(!ids.has(id)){fUnsub[id]();delete fUnsub[id];delete fFeed[id]}});
+  frs.forEach(f=>{const o=other(f);if(o&&!fProf[o]){fProf[o]={name:'…',username:''};FB.getDoc(fdoc('profiles',o)).then(s=>{fProf[o]=s.exists()?s.data():{name:'Unknown',username:''};render()}).catch(()=>{})}});
+  ids.forEach(id=>{if(fUnsub[id])return;
+    const a=FB.onSnapshot(FB.query(fcol('users',id,'feed'),FB.where('start','>=',Date.now()-28*DAY),FB.orderBy('start','desc'),FB.limit(80)),s=>{fFeed[id]=s.docs.map(d=>d.data());render()},e=>console.warn('feed',e));
+    const b=FB.onSnapshot(fdoc('profiles',id),s=>{if(s.exists()){fProf[id]=s.data();render()}},()=>{});
+    fUnsub[id]=()=>{a();b()}});
+}
+const AUTHMSG={'auth/email-already-in-use':'An account with that email already exists. Sign in instead.','auth/invalid-email':'That email address doesn’t look right.','auth/weak-password':'Use a password of at least 6 characters.','auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with that email. Create one instead.','auth/network-request-failed':'No internet connection. Connect and try again.','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.','auth/missing-password':'Enter your password.'};
+const authText=e=>AUTHMSG[e&&e.code]||(e&&e.message==='taken'?'That username is taken. Try another.':'Something went wrong. Check your connection and try again.');
+const UNRE=/^[a-z0-9_]{3,20}$/;
+async function createProfile(name,un){
+  const uid=user.uid;
+  await FB.runTransaction(fb.fs,async t=>{const r=fdoc('usernames',un),s=await t.get(r);if(s.exists()&&s.data().uid!==uid)throw new Error('taken');if(!s.exists())t.set(r,{uid});t.set(fdoc('profiles',uid),{name,username:un,chDone:((items.get('challenge')||{}).done||[]).length,created:Date.now()})});
 }
 
 /* ---------- helpers ---------- */
@@ -468,7 +600,7 @@ const realLogs=()=>[...items.values()].filter(o=>o.kind==='act'||o.kind==='wo'||
 function logs(){const r=realLogs();return(r.length?r:examples()).sort((a,b)=>b.start-a.start)}
 function rowH(o,canDel){
   const bits=[];if(o.kind==='act'&&o.km)bits.push(fd(o.km)+' '+du());bits.push(mins(o.dur));
-  return`<div class="row"><i class="dot" style="background:${colOf(o)}"></i><div><b>${esc(titleOf(o))}</b>${o.ex?'<span class="tag">Example</span>':''}<small><span>${esc(when(o.start))}</span>${o.note?'<span>'+esc(o.note)+'</span>':''}</small></div><div class="fig"><span>${bits.join(', ')}</span><span class="mute">${o.kcal} kcal</span></div>${canDel&&!o.ex?`<button class="x" data-a="del" data-id="${esc(o.id)}" aria-label="Delete ${esc(titleOf(o))}">×</button>`:'<span></span>'}</div>`;
+  return`<div class="row${o.ex?'':' tap'}"${o.ex?'':` data-a="act" data-id="${esc(o.id)}"`}><i class="dot" style="background:${colOf(o)}"></i><div><b>${esc(titleOf(o))}</b>${o.ex?'<span class="tag">Example</span>':''}<small><span>${esc(when(o.start))}</span>${o.note?'<span>'+esc(o.note)+'</span>':''}</small></div><div class="fig"><span>${bits.join(', ')}</span><span class="mute">${o.kcal} kcal</span></div>${canDel&&!o.ex?`<button class="x" data-a="del" data-id="${esc(o.id)}" aria-label="Delete ${esc(titleOf(o))}">×</button>`:'<span></span>'}</div>`;
 }
 
 /* ---------- sound and screen ---------- */
@@ -489,7 +621,7 @@ function sheet(h){$('#sheetBody').innerHTML=h;$('#sheet').hidden=false;const f=$
 function closeSheet(){$('#sheet').hidden=true}
 
 /* ---------- render ---------- */
-function render(){renderToday();renderTrack();renderWorkouts();renderStretch();renderProgress()}
+function render(){renderToday();renderTrack();renderWorkouts();renderStretch();renderProgress();renderFriends()}
 
 function renderToday(){
   const L=logs(),w0=sow(),wk=L.filter(o=>o.start>=w0),p=P();
@@ -518,6 +650,7 @@ function renderTrack(){
   tickLive();manualK();
 }
 function tickLive(){
+  updateLiveMap();
   const t=live?live.type:tType,sec=live?elapsed()/1000:0,km=live?live.km:0;
   setNum('#lTime',hms(sec));setNum('#lDist',fd(km));
   setNum('#lSpd',sec>20&&km>0?toU(km/(sec/3600)).toFixed(1):'0.0');
@@ -577,12 +710,164 @@ function renderProgress(){
   $('#wList').innerHTML=ws.slice(0,6).map((o,i)=>{const nx=ws[i+1],d=nx?o.kg-nx.kg:0;return`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span>${new Date(o.date+'T12:00').toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}</span><span class="num">${o.kg.toFixed(1)} kg${nx?` <small>${d>0?'+':''}${d.toFixed(1)}</small>`:''}</span><button class="x" data-a="del" data-id="${esc(o.id)}" aria-label="Delete weight entry">×</button></div>`}).join('');
   if(!$('#prof').contains(document.activeElement)){$('#pKg').value=p.kg;$('#pCm').value=p.cm;$('#pUnit').value=p.unit;$('#pGoal').value=Math.round(toU(p.goal));$('#pRest').value=p.rest;$('#pVoice').checked=!!p.voice}
   $('#pGoalL').textContent='Weekly ride goal ('+du()+')';
-  const showBk=!db&&window.top===window.self;$('#backup').style.display=showBk?'flex':'none';
+  const showBk=window.top===window.self;$('#backup').style.display=showBk?'flex':'none';
   $('#getApp').style.display=NATIVE?'none':'';
   if(NATIVE&&!$('#pasteBtn')){$('#backup').querySelector('[data-a=export]').textContent='Copy backup';$('#backup').insertAdjacentHTML('beforeend','<button class="btn ghost" id="pasteBtn" data-a="paste-open">Paste backup</button>')}
-  $('#sync').textContent=db?'Saved to your Claude account, so it follows you to any device where you open this page.':(NATIVE?'Saved in the app on this phone. Copy a backup now and then.':'Saved in this browser on this device.');
+  $('#sync').textContent=user?'Synced to your account ('+(user.email||'')+'), so your phone and the web show the same sessions.':fb?'Saved on this device only. Sign in on the Friends tab to sync your phone and the web, and to add friends.':(NATIVE?'Saved in the app on this phone. Copy a backup now and then.':'Saved in this browser on this device.');
   const R=realLogs().sort((a,b)=>b.start-a.start);
   $('#history').innerHTML=R.length?R.slice(0,40).map(o=>rowH(o,true)).join(''):'<p class="mute">Your saved rides, runs, walks, workouts and stretches will be listed here.</p>';
+}
+
+/* ---------- maps ---------- */
+const maps={};
+function drawMap(id,pts,o){
+  o=o||{};const el=document.getElementById(id);if(!el)return null;
+  if(maps[id]){try{maps[id].m.remove()}catch(e){}delete maps[id]}
+  if(!window.L){el.innerHTML='<p class="mute" style="padding:16px;margin:0">The map needs the app’s map files, which didn’t load.</p>';return null}
+  el.innerHTML='';
+  const m=L.map(el,{scrollWheelZoom:false,attributionControl:true});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  const casing=L.polyline(pts,{color:'#ffffff',weight:8,opacity:.9}).addTo(m),line=L.polyline(pts,{color:o.color||'#df3427',weight:5}).addTo(m);
+  let a=null,b=null;
+  if(!o.hidden&&pts.length){a=L.circleMarker(pts[0],{radius:7,color:'#fff',weight:3,fillColor:'#11a85a',fillOpacity:1}).addTo(m);b=L.circleMarker(pts[pts.length-1],{radius:7,color:'#fff',weight:3,fillColor:'#141414',fillOpacity:1}).addTo(m)}
+  if(o.caption)el.insertAdjacentHTML('beforeend',`<span class="cap">${esc(o.caption)}</span>`);
+  const fit=()=>{try{m.invalidateSize();if(pts.length>1)m.fitBounds(line.getBounds(),{padding:[28,28],maxZoom:17});else if(pts.length)m.setView(pts[0],16)}catch(e){}};
+  fit();setTimeout(fit,120);
+  maps[id]={m,line,casing,a,b};return maps[id];
+}
+let liveN=-1;
+function updateLiveMap(){
+  const el=$('#liveMap');if(!el)return;const pts=live&&live.pts?live.pts.map(p=>[p[0],p[1]]):[];
+  if(!live||!pts.length){if(!el.hidden){el.hidden=true;if(maps.liveMap){try{maps.liveMap.m.remove()}catch(e){}delete maps.liveMap}}liveN=-1;return}
+  if(el.hidden){el.hidden=false;liveN=-1}
+  if(pts.length===liveN)return;liveN=pts.length;
+  const mm=maps.liveMap;
+  if(!mm){drawMap('liveMap',pts,{hidden:true});return}
+  mm.line.setLatLngs(pts);mm.casing.setLatLngs(pts);
+  const last=pts[pts.length-1];
+  try{if(!mm.m.getBounds().pad(-0.15).contains(last))mm.m.panTo(last)}catch(e){}
+}
+
+/* ---------- activity detail ---------- */
+let actView=null;
+function splitsOf(pts,times,unit){
+  const out=[];let cum=0,next=unit,prevT=0;
+  for(let i=1;i<pts.length;i++){const d=hav(ll(pts[i-1]),ll(pts[i])),c0=cum;cum+=d;
+    while(d>0&&cum>=next){const f=(next-c0)/d,t=times[i-1]+(times[i]-times[i-1])*f;out.push(t-prevT);prevT=t;next+=unit}}
+  return out;
+}
+const pace=(sec,unit)=>{const s=Math.round(sec);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+async function openAct(o,who){
+  if(!o)return;actView={o,who,pts:null,times:null};
+  const isAct=o.kind==='act',sec=o.dur||0,km=o.km||0,ride=o.type==='ride';
+  const st=[];
+  if(isAct&&km)st.push([fd(km)+' '+du(),'distance']);
+  st.push([hms(sec),'time']);
+  if(isAct&&km&&sec){if(ride)st.push([toU(km/(sec/3600)).toFixed(1),'avg '+(isMi()?'mph':'km/h')]);else st.push([pace(sec/toU(km)),'min per '+du()])}
+  st.push([String(o.kcal||0),'kcal']);
+  sheet(`<h2>${esc(titleOf(o))}</h2><p class="mute" style="margin:-8px 0 0">${who?esc(who)+'. ':''}${esc(when(o.start))}${o.note?'. '+esc(o.note):''}</p>
+    <div class="stats">${st.map(x=>`<div><span class="num">${x[0]}</span><small>${x[1]}</small></div>`).join('')}</div>
+    ${isAct?'<div class="map tall" id="actMap"><p class="mute" style="padding:16px;margin:0">Loading route…</p></div>':''}
+    <div id="actExtra"></div>
+    <div class="acts">${who?'':`${isAct&&!NATIVE?'<button class="btn ghost" data-a="gpx" id="gpxBtn" hidden>Export GPX</button>':''}<button class="btn ghost" data-a="del" data-id="${esc(o.id)}">Delete</button>`}<button class="btn" data-a="sheet-close">Close</button></div>`);
+  if(!isAct)return;
+  let pts=null,times=null,acc=null;
+  if(who){if(o.route)pts=decPoly(o.route)}
+  else if(o.rt){const r=await getRoute(o.id);if(r){pts=decPoly(r.p);times=r.t?decTimes(r.t):null;acc=r.acc}}
+  if(!actView||actView.o!==o)return;
+  const mapEl=$('#actMap');if(!mapEl)return;
+  if(!pts||pts.length<2){mapEl.outerHTML=`<p class="mute" style="margin:0">${who?'No route shared for this session (short sessions hide the whole route).':o.rt?'The route isn’t on this device yet. Connect to the internet to load it.':'No GPS route was recorded for this session.'}</p>`;return}
+  actView.pts=pts;actView.times=times;
+  drawMap('actMap',pts,{hidden:!!who,caption:who?'Start and finish hidden':''});
+  let x='';
+  if(!who)x+=`<p class="mute" style="margin:0">${pts.length} GPS points recorded${acc?`, average accuracy ±${acc} m`:''}.</p>`;
+  if(times&&times.length===pts.length){const unit=isMi()?1.609344:1,sp=splitsOf(pts,times,unit);
+    if(sp.length)x+=`<div class="scroll"><table class="split"><thead><tr><th>${isMi()?'Mile':'Km'}</th><th>Time</th><th>${ride?(isMi()?'mph':'km/h'):'Pace'}</th></tr></thead><tbody>${sp.map((t,i)=>`<tr><td>${i+1}</td><td>${hms(t)}</td><td>${ride?(toU(unit)/(t/3600)).toFixed(1):pace(t)}</td></tr>`).join('')}</tbody></table></div>`}
+  $('#actExtra').innerHTML=x;const g=$('#gpxBtn');if(g)g.hidden=false;
+}
+function gpxText(o,pts,times){
+  const kind=o.type==='ride'?'cycling':o.type==='run'?'running':'walking';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ride and Rise" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(titleOf(o))}</name><type>${kind}</type><trkseg>\n${pts.map((p,i)=>`<trkpt lat="${p[0]}" lon="${p[1]}">${times?`<time>${new Date(o.start+times[i]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
+}
+function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+
+/* ---------- friends ---------- */
+const initial=n=>esc((String(n||'?').trim()[0]||'?').toUpperCase());
+const AVC=['#df3427','#1f5fe0','#b87300','#6136e3','#00878a','#c2185b','#2e7d32'];
+const avc=s=>AVC[[...String(s||'')].reduce((a,c)=>a+c.charCodeAt(0),0)%AVC.length];
+function weekStats(list){const w0=sow(),w=list.filter(o=>o.start>=w0);return{n:w.length,ride:sum(w.filter(o=>o.type==='ride'),'km'),km:sum(w.filter(o=>o.kind==='act'),'km'),kcal:sum(w,'kcal'),dur:sum(w,'dur')}}
+function renderFriends(){
+  const body=$('#friendsBody'),pill=$('#syncPill');if(!body)return;
+  pill.hidden=!user;if(user){const on=navigator.onLine!==false;pill.className='pill'+(on?'':' off');pill.innerHTML=`<i></i>${on?'Synced':'Offline, will sync later'}`}
+  let key=!fb?'off':!user?'auth-'+authMode:me===undefined?'load':me===false?'setup':'main';
+  if(key!==fKey){fKey=key;
+    if(key==='off')body.innerHTML=`<div class="card"><h2>Friends aren’t switched on yet</h2><p style="margin:0">Accounts, syncing between your phone and the web, and friends need the app’s online database. Everything else works and is saved on this device.</p></div>`;
+    else if(key==='auth-in'||key==='auth-up'){const up=key==='auth-up';
+      body.innerHTML=`<div class="grid2" style="margin-top:0"><div class="card"><h2>${up?'Create your account':'Sign in'}</h2>
+        <p class="mute">${up?'Your account keeps your rides in sync between your phone and the web, and lets friends find you.':'Sign in to sync your sessions between your phone and the web, and to see your friends.'}</p>
+        <form class="form" id="authF" style="grid-template-columns:minmax(0,1fr)">
+          ${up?'<label>Your name<input id="aName" maxlength="40" autocomplete="name" required></label><label>Username (friends use this to find you)<input id="aUser" maxlength="20" autocapitalize="none" autocomplete="username" placeholder="e.g. mburu_rides" required></label>':''}
+          <label>Email<input id="aEmail" type="email" autocomplete="email" autocapitalize="none" required></label>
+          <label>Password<input id="aPass" type="password" minlength="6" autocomplete="${up?'new-password':'current-password'}" required></label>
+          <p class="err" id="aErr" hidden></p>
+          <button class="btn" type="submit" id="aGo">${up?'Create account':'Sign in'}</button>
+        </form>
+        <p style="margin:10px 0 0">${up?'Already have an account? <button class="linkbtn" data-a="auth-mode" data-m="in">Sign in</button>':'New here? <button class="linkbtn" data-a="auth-mode" data-m="up">Create an account</button>'}${up?'':' <span class="mute">·</span> <button class="linkbtn" data-a="auth-reset">Forgot password</button>'}</p></div>
+        <div class="card"><h2>Ride together</h2><p>Add friends by username. Once they accept, you both see each other’s rides, runs, walks and workouts, a weekly leaderboard and 30-day challenge progress.</p><p class="mute" style="margin:0">Friends never see your weight. On route maps, the first and last 200 m are hidden so your home stays private.</p></div></div>`;}
+    else if(key==='load')body.innerHTML='<p class="mute">Loading your account…</p>';
+    else if(key==='setup')body.innerHTML=`<div class="card" style="max-width:560px"><h2>Choose a username</h2><p class="mute">Friends search for you by username.</p><form class="form" id="setupF" style="grid-template-columns:minmax(0,1fr)"><label>Your name<input id="sName" maxlength="40" required value="${esc((user&&user.displayName)||'')}"></label><label>Username<input id="sUser" maxlength="20" autocapitalize="none" required></label><p class="err" id="aErr" hidden></p><button class="btn" type="submit" id="aGo">Save</button></form><p style="margin:10px 0 0"><button class="linkbtn" data-a="signout">Sign out</button></p></div>`;
+    else body.innerHTML=`<div class="grid2" style="margin-top:0">
+      <div class="card" id="meCard"></div>
+      <div class="card"><h2>Add a friend</h2><form class="form" id="addF" style="grid-template-columns:minmax(0,1fr) auto"><label>Their username<input id="fUser" maxlength="21" autocapitalize="none" autocomplete="off" placeholder="username"></label><button class="btn" type="submit">Send request</button></form><p class="err" id="fErr" hidden style="margin-top:8px"></p><div id="reqs"></div></div>
+      <div class="card span2"><h2>This week</h2><div class="lb" id="board"></div></div>
+      <div class="card span2"><h2>Friends’ activity</h2><div id="ffeed"></div></div>
+      <div class="card span2"><h2>Your friends</h2><div id="flist"></div></div></div>`;
+  }
+  if(key==='auth-in'||key==='auth-up'||key==='setup'){const e=$('#aErr');if(e){e.hidden=!authErr;e.textContent=authErr}const g=$('#aGo');if(g)g.disabled=authBusy}
+  if(key!=='main')return;
+  const uid=user.uid,other=f=>f.users.find(x=>x!==uid),nm=id=>(fProf[id]&&fProf[id].name)||'…',un=id=>(fProf[id]&&fProf[id].username)||'';
+  $('#meCard').innerHTML=`<div class="frow" style="border:0;padding-top:0"><span class="av" style="background:${avc(me.username)}">${initial(me.name)}</span><div><h2 style="margin:0">${esc(me.name)}</h2><small class="mute">@${esc(me.username)}. ${esc(user.email||'')}</small></div></div><p style="margin:6px 0 12px">Friends add you with your username <b>@${esc(me.username)}</b>.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" data-a="copy-un">Copy username</button><button class="btn ghost" data-a="signout">Sign out</button></div>`;
+  const inc=frs.filter(f=>f.status==='pending'&&f.to===uid),out=frs.filter(f=>f.status==='pending'&&f.from===uid),acc=frs.filter(f=>f.status==='accepted');
+  $('#reqs').innerHTML=(inc.length?`<h3 style="margin:16px 0 4px">Requests for you</h3>`+inc.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}</small></div><button class="btn" data-a="fr-accept" data-id="${esc(f.id)}">Accept</button><button class="btn ghost" data-a="fr-del" data-id="${esc(f.id)}" data-m="Request declined">Decline</button></div>`}).join(''):'')+
+    (out.length?`<h3 style="margin:16px 0 4px">Sent</h3>`+out.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}. Waiting for them to accept</small></div><button class="btn ghost" data-a="fr-del" data-id="${esc(f.id)}" data-m="Request cancelled">Cancel</button></div>`}).join(''):'');
+  const rows=[{id:uid,name:me.name+' (you)',u:me.username,me:1,s:weekStats(realLogs()),ch:((items.get('challenge')||{}).done||[]).length}].concat(acc.map(f=>{const o=other(f);return{id:o,name:nm(o),u:un(o),s:weekStats(fFeed[o]||[]),ch:(fProf[o]&&fProf[o].chDone)||0}})).sort((a,b)=>b.s.kcal-a.s.kcal||b.s.km-a.s.km);
+  const mx=Math.max(1,...rows.map(r=>r.s.kcal));
+  $('#board').innerHTML=(acc.length?'':'<p class="mute" style="margin:0">Add a friend to compare weeks. Here’s yours so far.</p>')+rows.map(r=>`<div class="l ${r.me?'me':''}"><span class="av" style="background:${avc(r.u)}">${initial(r.name)}</span><div><b>${esc(r.name)}</b><small class="mute" style="display:block">${r.s.n} session${r.s.n===1?'':'s'}, ${fd(r.s.ride)} ${du()} ridden, ${mins(r.s.dur)}${r.ch?`, challenge day ${r.ch}`:''}</small></div><span class="num" style="font-size:20px;white-space:nowrap">${r.s.kcal.toLocaleString()} kcal</span><div class="bar"><i style="width:${r.s.kcal/mx*100}%"></i></div></div>`).join('');
+  const feed=[];acc.forEach(f=>{const o=other(f);(fFeed[o]||[]).forEach(a=>feed.push({a,o}))});feed.sort((x,y)=>y.a.start-x.a.start);
+  $('#ffeed').innerHTML=feed.length?feed.slice(0,30).map(({a,o})=>{const bits=[];if(a.km)bits.push(fd(a.km)+' '+du());bits.push(mins(a.dur||0));
+    return`<div class="row tap" data-a="fact" data-u="${esc(o)}" data-id="${esc(a.id)}" style="grid-template-columns:38px minmax(0,1fr) auto"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}: ${esc(a.kind==='act'?(TYPES[a.type]||TYPES.ride).n:a.name||TYPES[a.kind].n)}</b><small><span>${esc(when(a.start))}</span>${a.route?'<span>Route map</span>':''}</small></div><div class="fig"><span>${bits.join(', ')}</span><span class="mute">${a.kcal||0} kcal</span></div></div>`}).join(''):`<p class="mute" style="margin:0">${acc.length?'No sessions from your friends in the last 4 weeks yet.':'When friends accept your request, their sessions appear here.'}</p>`;
+  $('#flist').innerHTML=acc.length?acc.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}. Friends since ${new Date(f.updated||f.created||Date.now()).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})}</small></div><button class="btn ghost" data-a="fr-remove" data-id="${esc(f.id)}" data-n="${esc(nm(o))}">Remove</button></div>`}).join(''):'<p class="mute" style="margin:0">No friends yet. Share your username, or add theirs above.</p>';
+}
+async function authSubmit(){
+  if(authBusy||!fb)return;const up=authMode==='up',email=$('#aEmail').value.trim(),pw=$('#aPass').value;
+  let name='',un='';if(up){name=$('#aName').value.trim();un=$('#aUser').value.trim().toLowerCase().replace(/^@/,'');if(!name){authErr='Enter your name.';return renderFriends()}if(!UNRE.test(un)){authErr='Usernames are 3 to 20 letters, numbers or underscores.';return renderFriends()}}
+  authBusy=true;authErr='';renderFriends();
+  try{
+    if(up){await FB.createUserWithEmailAndPassword(fb.auth,email,pw);try{await createProfile(name,un)}catch(e){authErr=authText(e)}}
+    else await FB.signInWithEmailAndPassword(fb.auth,email,pw);
+  }catch(e){authErr=authText(e)}
+  authBusy=false;renderFriends();
+}
+async function setupSubmit(){
+  if(authBusy||!user)return;const name=$('#sName').value.trim(),un=$('#sUser').value.trim().toLowerCase().replace(/^@/,'');
+  if(!name){authErr='Enter your name.';return renderFriends()}if(!UNRE.test(un)){authErr='Usernames are 3 to 20 letters, numbers or underscores.';return renderFriends()}
+  authBusy=true;authErr='';renderFriends();
+  try{await createProfile(name,un)}catch(e){authErr=authText(e)}
+  authBusy=false;renderFriends();
+}
+async function addFriend(){
+  const e=$('#fErr'),show=t=>{e.hidden=!t;e.textContent=t||''};
+  const un=$('#fUser').value.trim().toLowerCase().replace(/^@/,'');if(!UNRE.test(un))return show('Usernames are 3 to 20 letters, numbers or underscores.');
+  if(me&&un===me.username)return show('That’s your own username.');
+  try{
+    const s=await FB.getDoc(fdoc('usernames',un));if(!s.exists())return show('No one has the username @'+un+'.');
+    const fid=s.data().uid,uid=user.uid,pid=uid<fid?uid+'_'+fid:fid+'_'+uid,ex=frs.find(f=>f.id===pid);
+    if(ex&&ex.status==='accepted')return show('You’re already friends.');
+    if(ex&&ex.to===uid){await FB.updateDoc(fdoc('friendships',pid),{status:'accepted',updated:Date.now()});show('');$('#fUser').value='';return toast('You’re now friends')}
+    if(ex)return show('Request already sent. Waiting for them to accept.');
+    await FB.setDoc(fdoc('friendships',pid),{users:[uid,fid],from:uid,to:fid,status:'pending',created:Date.now(),updated:Date.now()});
+    show('');$('#fUser').value='';toast('Friend request sent to @'+un);
+  }catch(err){show(navigator.onLine===false?'You’re offline. Connect to send a request.':'Couldn’t send the request. Try again.')}
 }
 
 /* ---------- live tracking ---------- */
@@ -623,7 +908,10 @@ function onPos(p){
   if(live.last){const d=hav(live.last,pt),dt=(pt.t-live.last.t)/1000;if(dt<=0)return;
     if(d/dt*3600>{ride:90,run:30,walk:12}[live.type]){live.last=pt;return}
     if(d<0.004)return;live.km+=d}
-  live.last=pt;saveLive();
+  live.last=pt;live.accS=(live.accS||0)+c.accuracy;live.accN=(live.accN||0)+1;
+  const P2=live.pts||(live.pts=[]),lp=P2[P2.length-1];
+  if(!lp||hav(ll(lp),pt)>=0.008)P2.push([+pt.lat.toFixed(5),+pt.lon.toFixed(5),Math.max(0,Math.round((pt.t-live.t0)/1000))]);
+  if(Date.now()-(live.sv||0)>4000){live.sv=Date.now();saveLive()}
 }
 function onErr(e){if(!live)return;if(e.code===1||(e.code===2&&live.gps!=='on'))live.gps='off'}
 function startLive(t){if(live)return;tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
@@ -684,7 +972,7 @@ function startPlan(id,l,ch){const p=PLANS.find(x=>x.id===id);play({name:p.n+', '
 function startRout(id,ch){const r=ROUT.find(x=>x.id===id);play({name:r.n,kind:'st',steps:routSteps(r),met:2.3,ch})}
 
 /* ---------- routing ---------- */
-const VIEWS=['today','track','workouts','stretch','progress'];
+const VIEWS=['today','track','workouts','stretch','friends','progress'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v});document.querySelectorAll('nav.tabs a').forEach(a=>a.toggleAttribute('aria-current',false));const a=document.querySelector(`nav.tabs a[data-tab="${v}"]`);a&&a.setAttribute('aria-current','page');window.scrollTo(0,0)}
 function nav(v){if(location.hash.slice(1)===v)route();else location.hash=v}
 
@@ -706,7 +994,9 @@ document.addEventListener('click',e=>{
     case 'f-discard-yes':closeSheet();stopLive();toast('Session discarded');break;
     case 'f-save':{const km=Math.max(0,fromU(+$('#fKm').value||0)),dur=Math.max(60,Math.round((+$('#fMin').value||1)*60)),t=live.type;
       const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'};const note=$('#fNote').value.trim();if(note)o.note=note;
-      stopLive();put(o);afterSave(o);break}
+      const pts=live.pts||[];let r=null;
+      if(pts.length>=2){r={p:encPoly(pts),t:encTimes(pts.map(x=>x[2])),n:pts.length,acc:live.accN?Math.round(live.accS/live.accN):0};o.rt=1}
+      stopLive();if(r)saveRoute(o.id,r).finally(()=>put(o));else put(o);afterSave(o);break}
     case 'sheet-close':closeSheet();break;
     case 'lv':lv=+b.dataset.l;try{localStorage.setItem('rideRise.lv',lv)}catch(x){}renderWorkouts();break;
     case 'plan':startPlan(id,lv);break;
@@ -718,7 +1008,21 @@ document.addEventListener('click',e=>{
     case 'cw-save':{const list=[...document.querySelectorAll('.picks input:checked')].map(x=>x.value),name=$('#cwName').value.trim();if(!name||!list.length){$('#cwErr').textContent='Give it a name and pick at least one exercise.';break}put({kind:'cw',id:'cw-'+Date.now(),name,list,rounds:+$('#cwRounds').value});closeSheet();toast('Workout saved');break}
     case 'cw-start':{const o=items.get(id);if(!o)break;const S=[];for(let r=1;r<=o.rounds;r++)o.list.forEach(k=>EX[k]&&S.push(stp(k,1,o.rounds>1?r:0,o.rounds)));if(S.length)play({name:o.name,kind:'wo',steps:S,met:6});break}
     case 'cw-del':{const o=items.get(id);if(!o)break;del(id);toast('Deleted '+o.name,()=>put(o));break}
-    case 'del':{const o=items.get(id);if(!o)break;del(id);toast('Deleted',()=>put(o));break}
+    case 'del':{const o=items.get(id);if(!o)break;closeSheet();del(id);toast('Deleted',()=>put(o));break}
+    case 'act':openAct(items.get(id));break;
+    case 'fact':{const f=(fFeed[b.dataset.u]||[]).find(x=>x.id===id);if(f)openAct(f,(fProf[b.dataset.u]||{}).name||'Friend');break}
+    case 'gpx':if(actView&&actView.pts)download('ride-and-rise-'+dk(actView.o.start)+'-'+(actView.o.type||'activity')+'.gpx',gpxText(actView.o,actView.pts,actView.times),'application/gpx+xml');break;
+    case 'auth-mode':authMode=b.dataset.m;authErr='';renderFriends();break;
+    case 'auth-reset':{const em=($('#aEmail')||{}).value;if(!em||!em.trim()){authErr='Type your email above, then tap Forgot password.';renderFriends();break}
+      FB.sendPasswordResetEmail(fb.auth,em.trim()).then(()=>{authErr='';renderFriends();toast('Password reset email sent to '+em.trim())},e=>{authErr=authText(e);renderFriends()});break}
+    case 'signout':if(live){toast('Finish your current session first');break}sheet('<h2>Sign out?</h2><p style="margin:0">Your sessions stay safe in your account. This device’s copy is removed until you sign in again.</p><div class="acts"><button class="btn" data-a="signout-yes">Sign out</button><button class="btn ghost" data-a="sheet-close">Cancel</button></div>');break;
+    case 'signout-yes':closeSheet();stopCloud();FB.signOut(fb.auth).catch(()=>{});user=null;wipeLocal();authMode='in';fKey='';render();toast('Signed out');break;
+    case 'adopt-yes':closeSheet();adoptQ=[...items.values()].filter(o=>o._p);flushAdopt();toast('Adding your sessions to your account');break;
+    case 'adopt-no':closeSheet();items.forEach((o,k)=>{if(o._p){items.delete(k);idb.del(k).catch(()=>{})}});adoptQ=[];saveLocal();render();break;
+    case 'copy-un':if(me)navigator.clipboard.writeText('@'+me.username).then(()=>toast('Username copied'),()=>toast('Your username is @'+me.username));break;
+    case 'fr-accept':FB.updateDoc(fdoc('friendships',id),{status:'accepted',updated:Date.now()}).then(()=>toast('You’re now friends'),()=>toast('Couldn’t accept. Check your connection.'));break;
+    case 'fr-del':closeSheet();FB.deleteDoc(fdoc('friendships',id)).then(()=>toast(b.dataset.m||'Done'),()=>toast('Couldn’t update. Check your connection.'));break;
+    case 'fr-remove':sheet(`<h2>Remove ${esc(b.dataset.n)}?</h2><p style="margin:0">You’ll stop seeing each other’s sessions. You can add each other again later.</p><div class="acts"><button class="btn" data-a="fr-del" data-id="${esc(id)}" data-m="Friend removed">Remove</button><button class="btn ghost" data-a="sheet-close">Cancel</button></div>`);break;
     case 'undo':undoFn&&undoFn();undoFn=null;$('#toast').hidden=true;break;
     case 'per':per=+b.dataset.p;renderProgress();break;
     case 'open-settings':{closeSheet();const BG=plug('BackgroundGeolocation');BG&&BG.openSettings().catch(()=>{});break}
@@ -737,6 +1041,8 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+document.addEventListener('submit',e=>{const id=e.target.id;if(id==='authF'){e.preventDefault();authSubmit()}else if(id==='setupF'){e.preventDefault();setupSubmit()}else if(id==='addF'){e.preventDefault();addFriend()}});
+window.addEventListener('online',()=>renderFriends());window.addEventListener('offline',()=>renderFriends());
 document.addEventListener('input',e=>{if(e.target.closest('#manual'))manualK();if(e.target.id==='fKm'||e.target.id==='fMin')fK()});
 $('#manual').addEventListener('submit',e=>{e.preventDefault();
   const t=$('#mType').value,dur=Math.round((+$('#mMin').value||0)*60),km=Math.max(0,fromU(+$('#mDist').value||0)),[y,m,d]=($('#mDate').value||dk(Date.now())).split('-').map(Number);
@@ -761,7 +1067,7 @@ $('#mDate').value=dk(Date.now());$('#mDate').max=dk(Date.now());
 if(live){tType=live.type;if(!live.paused)wake();live.gps=live.gps==='on'?'wait':live.gps;startGps()}
 route();render();
 setInterval(()=>{if(live&&!$('#v-track').hidden)tickLive();if(pl)tickPl()},250);
-connect();
+initCloud();
 // Installable offline app when served from its own https address (not inside claude.ai's frame).
 if(NATIVE){
   $('#trackNote').textContent='You can lock your phone and put it in your pocket: recording carries on, with a notification showing. Don’t swipe the app away from your recent apps while recording. Calories are estimates from your weight, speed and time.';

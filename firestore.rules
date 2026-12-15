@@ -1,0 +1,68 @@
+rules_version = '2';
+
+// Ride & Rise security rules.
+// - users/{uid}/items:  everything a person logs (private to them)
+// - users/{uid}/routes: full GPS routes (private to them)
+// - users/{uid}/feed:   activity summaries with start/end of the route trimmed (them + accepted friends)
+// - profiles/{uid}:     display name, username, challenge progress (any signed-in user, for friend search)
+// - usernames/{name}:   reserves a username for one account
+// - friendships/{a_b}:  a request or friendship between two people (only those two)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function isFriend(uid) {
+      let path = /databases/$(database)/documents/friendships/$(pairId(request.auth.uid, uid));
+      return signedIn() && exists(path) && get(path).data.status == 'accepted';
+    }
+
+    match /users/{uid}/items/{id} {
+      allow read, write: if isMe(uid);
+    }
+    match /users/{uid}/routes/{id} {
+      allow read, write: if isMe(uid);
+    }
+    match /users/{uid}/feed/{id} {
+      allow read: if isMe(uid) || isFriend(uid);
+      allow write: if isMe(uid);
+    }
+
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid)
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.username is string && request.resource.data.username.matches('^[a-z0-9_]{3,20}$');
+      allow delete: if isMe(uid);
+    }
+
+    match /usernames/{name} {
+      allow read: if signedIn();
+      allow create: if signedIn() && name.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /friendships/{pid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.users;
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.users.size() == 2
+        && request.resource.data.users.hasAll([request.resource.data.from, request.resource.data.to])
+        && pid == pairId(request.resource.data.from, request.resource.data.to);
+      // Only the person who received the request can accept it.
+      allow update: if signedIn()
+        && resource.data.to == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated']);
+      // Either person can decline, cancel or unfriend.
+      allow delete: if signedIn() && request.auth.uid in resource.data.users;
+    }
+  }
+}

@@ -2,9 +2,12 @@ name: Test and build Android app
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
     paths:
       - 'index.html'
+      - 'firebase-config.js'
+      - 'firestore.rules'
+      - 'vendor/**'
       - 'android-app/**'
       - 'tests/**'
       - '.github/workflows/android.yml'
@@ -39,8 +42,33 @@ jobs:
           name: screenshots
           path: tests/shots/
 
+  social-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Playwright and the Firebase emulators
+        working-directory: tests
+        run: npm install --no-save --no-audit --no-fund playwright@1 && npx playwright install --with-deps chromium
+      - name: Accounts, sync, friends and privacy rules (Firebase emulators)
+        run: npx --yes firebase-tools@15.40.0 emulators:exec --project demo-rr --only auth,firestore "node tests/social.mjs"
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: social-screenshots
+          path: shots/
+
   android:
-    needs: web-test
+    needs: [web-test, social-test]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
