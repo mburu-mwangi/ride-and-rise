@@ -1,5 +1,5 @@
 // Offline support: keeps the app working with no signal on a ride.
-const CACHE = 'ride-rise-v2';
+const CACHE = 'ride-rise-v3';
 const SHELL = ['./', './index.html', './firebase-config.js', './vendor/firebase.js', './vendor/leaflet.js', './vendor/leaflet.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

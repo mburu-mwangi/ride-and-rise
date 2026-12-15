@@ -132,6 +132,8 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.goto(base + '#workouts'); await page.waitForTimeout(300);
   await page.click('[data-a=plan][data-id=abs]'); await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/workout-ready.png' });
+  const demoA = await page.innerHTML('#plDemo'); await page.waitForTimeout(400);
+  if ((await page.locator('#plDemo svg path').count()) > 0 && demoA !== await page.innerHTML('#plDemo')) ok('exercise demo animates'); else fail('exercise demo missing or not moving');
   for (let i = 0; i < 4; i++) { await page.locator('#player [data-a=pl-skip], #player [data-a=pl-next]').first().click(); await page.waitForTimeout(250); }
   await page.screenshot({ path: 'shots/workout-step.png' });
   await page.click('[data-a=pl-quit]'); await page.click('[data-a=pl-endno]');
@@ -140,6 +142,7 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.click('[data-a=rout][data-id=ride]'); await page.waitForTimeout(400);
   await page.screenshot({ path: 'shots/stretch.png' });
   if (await page.isVisible('#player')) ok('post-ride stretches start'); else fail('stretches did not start');
+  if ((await page.locator('#plDemo svg path').count()) > 0) ok('stretch demo shows'); else fail('stretch demo missing');
   await ctx.close();
 }
 
