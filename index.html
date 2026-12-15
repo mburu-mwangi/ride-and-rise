@@ -920,10 +920,12 @@ function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack()}
 function finishSheet(){
   if(!live.paused){live.acc=elapsed();live.paused=true;live.last=null;saveLive()}
   renderTrack();const t=live.type,sec=elapsed()/1000;
-  sheet(`<h2>Save ${TYPES[t].n.toLowerCase()}</h2><div class="form"><label>Distance (${du()})<input type="number" id="fKm" min="0" step="0.01" inputmode="decimal" value="${toU(live.km).toFixed(2)}"></label><label>Time (minutes)<input type="number" id="fMin" min="1" step="1" inputmode="numeric" value="${Math.max(1,Math.round(sec/60))}"></label><label class="span2" style="grid-column:1/-1">Note<input id="fNote" maxlength="80" placeholder="Optional"></label></div><p style="margin:0"><b class="num" id="fK" style="font-size:24px"></b> <span class="mute">estimated</span></p>${live.gps!=='on'?'<p class="mute" style="margin:0">No GPS distance was recorded, so type the distance from your bike computer, map app or route.</p>':''}<div class="acts"><button class="btn" style="background:${TYPES[t].c};color:#fff" data-a="f-save">Save</button><button class="btn ghost" data-a="f-back">Keep going</button><button class="btn ghost" data-a="f-discard">Discard</button></div>`);
+  sheet(`<h2>Save ${TYPES[t].n.toLowerCase()}</h2><div class="form"><label>Distance (${du()})<input type="number" id="fKm" min="0" step="0.01" inputmode="decimal" value="${toU(live.km).toFixed(2)}"></label><label>Time (minutes)<input type="number" id="fMin" min="1" step="1" inputmode="numeric" value="${Math.max(1,Math.round(sec/60))}" data-sec="${Math.round(sec)}"></label><label class="span2" style="grid-column:1/-1">Note<input id="fNote" maxlength="80" placeholder="Optional"></label></div><p style="margin:0"><b class="num" id="fK" style="font-size:24px"></b> <span class="mute">estimated</span></p>${live.gps!=='on'?'<p class="mute" style="margin:0">No GPS distance was recorded, so type the distance from your bike computer, map app or route.</p>':''}<div class="acts"><button class="btn" style="background:${TYPES[t].c};color:#fff" data-a="f-save">Save</button><button class="btn ghost" data-a="f-back">Keep going</button><button class="btn ghost" data-a="f-discard">Discard</button></div>`);
   fK();
 }
-function fK(){const e=$('#fK');if(!e||!live)return;e.textContent=kcalAct(live.type,fromU(+$('#fKm').value||0),(+$('#fMin').value||0)*60)+' kcal'}
+// Exact recorded seconds, unless the person changed the minutes box.
+function fSec(){const m=$('#fMin');if(!m)return 0;const v=+m.value||0;return v===+m.defaultValue&&+m.dataset.sec>0?+m.dataset.sec:Math.max(60,Math.round(v*60))}
+function fK(){const e=$('#fK');if(!e||!live)return;e.textContent=kcalAct(live.type,fromU(+$('#fKm').value||0),fSec())+' kcal'}
 function manualK(){$('#mKcal').textContent=kcalAct($('#mType').value,fromU(+$('#mDist').value||0),(+$('#mMin').value||0)*60)+' kcal'}
 function afterSave(o){
   const r=o.type==='ride'?ROUT[0]:ROUT[1];
@@ -993,7 +995,7 @@ document.addEventListener('click',e=>{
     case 'f-back':closeSheet();live.rs=Date.now();live.paused=false;saveLive();renderTrack();break;
     case 'f-discard':sheet(`<h2>Discard this ${TYPES[live.type].n.toLowerCase()}?</h2><p class="mute" style="margin:0">${hms(elapsed()/1000)} and ${fd(live.km)} ${du()} will be lost.</p><div class="acts"><button class="btn" data-a="f-discard-yes">Discard</button><button class="btn ghost" data-a="finish">Go back</button></div>`);break;
     case 'f-discard-yes':closeSheet();stopLive();toast('Session discarded');break;
-    case 'f-save':{const km=Math.max(0,fromU(+$('#fKm').value||0)),dur=Math.max(60,Math.round((+$('#fMin').value||1)*60)),t=live.type;
+    case 'f-save':{const km=Math.max(0,fromU(+$('#fKm').value||0)),dur=fSec()||60,t=live.type;
       const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'};const note=$('#fNote').value.trim();if(note)o.note=note;
       const pts=live.pts||[];let r=null;
       if(pts.length>=2){r={p:encPoly(pts),t:encTimes(pts.map(x=>x[2])),n:pts.length,acc:live.accN?Math.round(live.accS/live.accN):0};o.rt=1}
