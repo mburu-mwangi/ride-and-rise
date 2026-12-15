@@ -21,8 +21,10 @@ await mkdir('shots', { recursive: true });
 
 const errors = [];
 let failed = false;
-const fail = m => { console.error('FAIL:', m); failed = true; };
-const ok = m => console.log('ok:', m);
+const okLog = [];
+const gh = t => String(t).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A');
+const fail = m => { console.error('FAIL:', m); console.log('::error title=Test failed::' + gh(m)); failed = true; };
+const ok = m => { console.log('ok:', m); okLog.push(m); };
 const browser = await chromium.launch();
 
 async function open(label, native) {
@@ -151,5 +153,6 @@ try {
 
 await browser.close(); server.close();
 if (errors.length) fail('script errors:\n  ' + errors.join('\n  '));
+console.log('::notice title=Passed checks::' + gh(okLog.join('\n') || 'none'));
 console.log(failed ? 'SOCIAL TEST FAILED' : 'SOCIAL TEST PASSED');
 process.exit(failed ? 1 : 0);

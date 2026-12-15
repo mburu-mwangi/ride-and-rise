@@ -21,8 +21,10 @@ const base = `http://localhost:${server.address().port}/index.html`;
 await mkdir('shots', { recursive: true });
 
 const errors = [];
-const fail = m => { console.error('FAIL:', m); process.exitCode = 1; };
-const ok = m => console.log('ok:', m);
+const okLog = [];
+const gh = t => String(t).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A');
+const fail = m => { console.error('FAIL:', m); console.log('::error title=Test failed::' + gh(m)); process.exitCode = 1; };
+const ok = m => { console.log('ok:', m); okLog.push(m); };
 const browser = await chromium.launch();
 
 async function newPage(native) {
@@ -131,4 +133,5 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
 
 await browser.close(); server.close();
 if (errors.length) { fail('script errors:\n  ' + errors.join('\n  ')); }
+console.log('::notice title=Passed checks::' + gh(okLog.join('\n') || 'none'));
 console.log(process.exitCode ? 'SMOKE TEST FAILED' : 'SMOKE TEST PASSED');
