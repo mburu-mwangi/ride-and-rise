@@ -71,7 +71,7 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.waitForTimeout(500);
   const d = await dist(page), gps = await page.textContent('#gps span');
   await page.screenshot({ path: 'shots/track-web-riding.png' });
-  if (await page.isVisible('#liveMap .leaflet-container')) ok('live route map shows in Chrome'); else fail('live route map missing in Chrome');
+  if (await page.isVisible('#liveMap.leaflet-container')) ok('live route map shows in Chrome'); else fail('live route map missing in Chrome');
   if (d >= 0.2 && d <= 0.4) ok(`browser GPS distance ${d} km (expected ~0.29)`); else fail(`browser GPS distance ${d} km, expected ~0.29. GPS line: ${gps}`);
   await page.click('[data-a=finish]'); await page.waitForTimeout(300);
   const v = parseFloat(await page.inputValue('#fKm'));

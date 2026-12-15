@@ -527,7 +527,7 @@ function onUser(u){
     items=m;saveLocal();render();
   },e=>console.warn('items',e)));
   unsubs.push(FB.onSnapshot(fdoc('profiles',uid),s=>{me=s.exists()?s.data():false;render()},()=>{}));
-  unsubs.push(FB.onSnapshot(FB.query(fcol('friendships'),FB.where('users','array-contains',uid)),s=>{frs=s.docs.map(d=>({id:d.id,...d.data()}));syncFriends();render()},e=>console.warn('friends',e)));
+  unsubs.push(FB.onSnapshot(FB.query(fcol('friendships'),FB.where('users','array-contains',uid)),{includeMetadataChanges:true},s=>{frs=s.docs.map(d=>({id:d.id,...d.data(),_pw:d.metadata.hasPendingWrites}));syncFriends();render()},e=>console.warn('friends',e)));
   render();
 }
 function askAdopt(n){
@@ -543,11 +543,11 @@ function flushAdopt(){
 }
 function syncFriends(){
   if(!user)return;const uid=user.uid,other=f=>f.users.find(x=>x!==uid);
-  const ids=new Set(frs.filter(f=>f.status==='accepted').map(other));
+  const ids=new Set(frs.filter(f=>f.status==='accepted'&&!f._pw).map(other));
   Object.keys(fUnsub).forEach(id=>{if(!ids.has(id)){fUnsub[id]();delete fUnsub[id];delete fFeed[id]}});
   frs.forEach(f=>{const o=other(f);if(o&&!fProf[o]){fProf[o]={name:'…',username:''};FB.getDoc(fdoc('profiles',o)).then(s=>{fProf[o]=s.exists()?s.data():{name:'Unknown',username:''};render()}).catch(()=>{})}});
   ids.forEach(id=>{if(fUnsub[id])return;
-    const a=FB.onSnapshot(FB.query(fcol('users',id,'feed'),FB.where('start','>=',Date.now()-28*DAY),FB.orderBy('start','desc'),FB.limit(80)),s=>{fFeed[id]=s.docs.map(d=>d.data());render()},e=>console.warn('feed',e));
+    const a=FB.onSnapshot(FB.query(fcol('users',id,'feed'),FB.where('start','>=',Date.now()-28*DAY),FB.orderBy('start','desc'),FB.limit(80)),s=>{fFeed[id]=s.docs.map(d=>d.data());render()},e=>{console.warn('feed',e);if(fUnsub[id]){try{fUnsub[id]()}catch(x){}delete fUnsub[id]}setTimeout(syncFriends,5000)});
     const b=FB.onSnapshot(fdoc('profiles',id),s=>{if(s.exists()){fProf[id]=s.data();render()}},()=>{});
     fUnsub[id]=()=>{a();b()}});
 }

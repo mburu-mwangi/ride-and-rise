@@ -80,7 +80,7 @@ try {
   await A.page.waitForTimeout(400);
   const liveKm = parseFloat(await A.page.textContent('#lDist'));
   if (liveKm > 1.7 && liveKm < 1.95) ok(`live distance ${liveKm} km (expected ~1.82)`); else fail(`live distance ${liveKm}, expected ~1.82`);
-  if (await A.page.isVisible('#liveMap .leaflet-container')) ok('live route map shows while recording'); else fail('live route map not shown');
+  if (await A.page.isVisible('#liveMap.leaflet-container')) ok('live route map shows while recording'); else fail('live route map not shown');
   await A.page.screenshot({ path: 'shots/live-map.png', fullPage: true });
   await A.page.click('[data-a=finish]'); await A.page.click('[data-a=f-save]');
   await A.page.click('.sheet [data-a=sheet-close]');
