@@ -27,8 +27,10 @@ const fail = m => { console.error('FAIL:', m); console.log('::error title=Test f
 const ok = m => { console.log('ok:', m); okLog.push(m); };
 const browser = await chromium.launch();
 
-async function newPage(native) {
+async function newPage(native, realConfig) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: -1.2921, longitude: 36.8219, accuracy: 8 }, permissions: ['geolocation'] });
+  // Keep tests away from the real Firebase project unless a check asks for it.
+  if (!realConfig) await ctx.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.RR_FIREBASE={apiKey:""};' }));
   if (native) {
     await ctx.addInitScript(() => {
       const watchers = {}; let n = 0;
@@ -111,6 +113,13 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   const { ctx, page } = await newPage(false);
   await page.goto(base + '#friends'); await page.waitForTimeout(300);
   if (/switched on yet/.test(await page.textContent('#friendsBody'))) ok('Friends tab handles missing config'); else fail('Friends tab without config looks wrong');
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage(false, true);
+  await page.goto(base + '#friends'); await page.waitForTimeout(1500);
+  if (await page.isVisible('#authF')) ok('with the real config, Friends shows the sign-in form'); else fail('real config: no sign-in form: ' + (await page.textContent('#friendsBody')).slice(0, 120));
+  await page.screenshot({ path: 'shots/friends-signin.png', fullPage: true });
   await ctx.close();
 }
 
