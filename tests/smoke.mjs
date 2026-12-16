@@ -7,7 +7,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.mp4': 'video/mp4', '.webm': 'video/webm', '.css': 'text/css', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer(async (req, res) => {
   try {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -130,12 +130,18 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
 {
   const { ctx, page } = await newPage(false);
   await page.goto(base + '#workouts'); await page.waitForTimeout(300);
-  await page.click('[data-a=plan][data-id=abs]'); await page.waitForTimeout(500);
+  // Arms starts with arm circles, which uses the stick-figure demo.
+  await page.click('[data-a=plan][data-id=arms]'); await page.waitForTimeout(500);
   await page.screenshot({ path: 'shots/workout-ready.png' });
   const demoA = await page.innerHTML('#plDemo'); await page.waitForTimeout(400);
   if ((await page.locator('#plDemo svg path').count()) > 0 && demoA !== await page.innerHTML('#plDemo')) ok('exercise demo animates'); else fail('exercise demo missing or not moving');
   for (let i = 0; i < 4; i++) { await page.locator('#player [data-a=pl-skip], #player [data-a=pl-next]').first().click(); await page.waitForTimeout(250); }
   await page.screenshot({ path: 'shots/workout-step.png' });
+  await page.click('[data-a=pl-quit]'); await page.click('[data-a=pl-endno]');
+  // Full body starts with jumping jacks, which has a real video clip.
+  await page.click('[data-a=plan][data-id=full]'); await page.waitForTimeout(1500);
+  const vid = await page.evaluate(() => { const v = document.querySelector('#plDemo video'); return v ? { ok: v.readyState >= 2 && !v.error, credit: !!document.querySelector('.pl-cred a') } : null; });
+  if (vid && vid.ok && vid.credit) ok('exercise video plays, with credit'); else fail('exercise video did not play: ' + JSON.stringify(vid));
   await page.click('[data-a=pl-quit]'); await page.click('[data-a=pl-endno]');
   if (await page.isHidden('#player')) ok('workout player opens, steps and closes'); else fail('workout player did not close');
   await page.goto(base + '#stretch'); await page.waitForTimeout(300);

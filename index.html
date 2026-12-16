@@ -152,6 +152,7 @@ th{font-size:13px;color:var(--mute);font-weight:600}
 .pl-name{font-size:clamp(30px,7vw,48px);font-weight:900;line-height:1.05;text-wrap:balance}
 .pl-num{font-size:clamp(96px,26vw,180px);line-height:1}
 .pl-how{max-width:34em;font-size:17px;opacity:.92;margin:0}
+.pl-demo video{display:block;width:100%;height:100%;object-fit:cover;border-radius:18px;background:#000}.pl-cred{font-size:11px;color:#fff;opacity:.75;margin-top:-6px}.pl-cred a{color:inherit}
 .pl-demo{width:min(300px,72vw,44vh);aspect-ratio:4/3;margin-bottom:4px}.pl-demo:empty{display:none}.pl-demo svg{display:block;width:100%;height:100%}
 .overlay.wo{--demo-bg:#2a1680}.overlay.st{--demo-bg:#04585a}
 .pl-ctl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:720px;width:100%;margin:0 auto}
@@ -379,7 +380,7 @@ jj:['Jumping jacks','t',30,'Jump feet out while raising your arms overhead, then
 hk:['High knees','t',30,'Run on the spot, driving your knees up to hip height. Pump your arms.'],
 ac:['Arm circles','t',30,'Arms straight out to the sides. Small circles forwards, then backwards.'],
 mc:['Mountain climbers','t',30,'From a high plank, drive your knees to your chest one at a time, fast. Keep hips level.'],
-bp:['Burpees','r',8,'Squat, hands down, jump feet back to a plank, jump them in, then jump up.'],
+bp:['Burpees','r',8,'Squat, hands down, jump feet back to a plank, jump them in, then stand up. Add a jump at the top to make it harder.'],
 pu:['Push-ups','r',10,'Hands under shoulders, body straight. Lower your chest to just above the floor and press up.'],
 kp:['Knee push-ups','r',10,'A push-up from your knees, keeping one straight line from knees to head.'],
 ip:['Incline push-ups','r',10,'Hands on a sturdy chair or sofa edge, body straight. Lower your chest to it and press.'],
@@ -532,6 +533,22 @@ function dBox(def){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   def.k.forEach(k=>{const o=dPlace(def,dP(DST,k));for(const q in o)if(Array.isArray(o[q])){const r=q==='head'?DLEN.hr:0;x0=Math.min(x0,o[q][0]-r);x1=Math.max(x1,o[q][0]+r);y0=Math.min(y0,o[q][1]-r);y1=Math.max(y1,o[q][1]+r)}});
   return{x0,x1,y0,y1}}
 const dF=n=>n.toFixed(1);
+// Real video clips, where an openly licensed one exists: [file, author, source page, licence].
+const VID={
+ jj:['video/jumping-jacks.mp4','Taco Fleur','https://commons.wikimedia.org/wiki/File:Jumping_jacks_and_burpees.webm','CC BY-SA 4.0'],
+ bp:['video/burpees.mp4','Taco Fleur','https://commons.wikimedia.org/wiki/File:Burpee.webm','CC BY-SA 4.0'],
+ lr:['video/leg-raises.mp4','workout-free-videos','https://github.com/namnq/workout-free-videos','CC0']
+};
+const vidBad=new Set(),vidUrls={};
+// Loads the whole clip once and plays it from memory, so it also works offline once cached.
+const vidWebm=!!document.createElement('video').canPlayType('video/webm; codecs="vp9"');
+function vidUrl(f){if(vidWebm)f=f.replace(/\.mp4$/,'.webm');return vidUrls[f]||(vidUrls[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(new Blob([b],{type:vidWebm?'video/webm':'video/mp4'}))).catch(e=>{delete vidUrls[f];throw e}))}
+function demoHtml(s){const v=s.demo&&!vidBad.has(s.demo)&&VID[s.demo];
+  if(!v)return`<div class="pl-demo" id="plDemo">${demoSvg(s.demo,0,s.flip)}</div>`;
+  return`<div class="pl-demo vid" id="plDemo"><video muted loop playsinline aria-label="${esc(s.n)} demonstration"></video></div><small class="pl-cred">Video: <a href="${v[2]}" target="_blank" rel="noopener">${esc(v[1])}</a>, ${v[3]}${v[3]==='CC0'?'':', trimmed'}</small>`}
+function demoVid(){const el=$('#plDemo'),v=el&&el.querySelector('video'),s=pl&&pl.steps[pl.i];if(!v||!s)return;const id=s.demo;
+  const fail=()=>{vidBad.add(id);if(pl&&pl.steps[pl.i]===s){el.className='pl-demo';el.innerHTML=demoSvg(id,demoT,s.flip);const c=$('.pl-cred');if(c)c.remove()}};
+  v.onerror=fail;vidUrl(VID[id][0]).then(u=>{if(!v.isConnected)return;v.src=u;if(!pl.paused)v.play().catch(()=>{})}).catch(fail)}
 function demoSvg(id,t,flip){
   const def=DEMO[id];if(!def)return'';
   const n=def.k.length,d=def.d||700,h=def.hold??200,per=d+h,ph=(t%(per*n))/per,i=Math.floor(ph),fr=ph-i,q=Math.min(1,Math.max(0,(fr-h/per)/(d/per))),e=q*q*(3-2*q);
@@ -1050,7 +1067,7 @@ const demoStill=matchMedia('(prefers-reduced-motion: reduce)');
 function demoGo(){if(!demoRaf&&!demoStill.matches){demoLast=0;demoRaf=requestAnimationFrame(demoTick)}}
 function demoTick(ts){demoRaf=0;if(!pl||pl.done)return;const el=$('#plDemo'),s=pl.steps[pl.i];
   if(!pl.paused&&demoLast)demoT+=Math.min(100,ts-demoLast);demoLast=ts;
-  if(el&&s&&s.demo)el.innerHTML=demoSvg(s.demo,demoT,s.flip);demoRaf=requestAnimationFrame(demoTick)}
+  if(el&&s&&s.demo&&!el.classList.contains('vid'))el.innerHTML=demoSvg(s.demo,demoT,s.flip);demoRaf=requestAnimationFrame(demoTick)}
 function play(o){pl={...o,i:0,phase:'ready',t0:Date.now(),pz:0,paused:0,end:0,ws:0,ls:null,done:false,q:false};$('#player').className='overlay '+o.kind;$('#player').hidden=false;document.body.style.overflow='hidden';closeSheet();wake();go(0,'ready')}
 function go(i,ph){
   pl.i=i;pl.phase=ph;pl.q=false;demoT=0;const s=pl.steps[i];
@@ -1070,8 +1087,8 @@ function drawPl(){
   else if(ph==='work'&&s.t==='r')ctl=`<button class="btn" data-a="pl-back">Back</button><button class="btn" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn go" data-a="pl-next">Done</button>`;
   else if(ph==='rest')ctl=`<button class="btn" data-a="pl-add">+20 s</button><button class="btn" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn go" data-a="pl-skip">Skip rest</button>`;
   else ctl=`<button class="btn" data-a="pl-back">Back</button><button class="btn go" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn" data-a="pl-skip">Skip</button>`;
-  p.innerHTML=`<div class="pl-top"><button class="x" data-a="pl-quit" aria-label="End session">×</button><div><b>${esc(pl.name)}</b><div class="pl-prog"><i style="width:${(pl.i+(ph==='work'?.5:0))/n*100}%"></i></div></div><span class="num">${pl.i+1}/${n}</span></div><div class="pl-main"><div class="pl-demo" id="plDemo">${demoSvg(s.demo,0,s.flip)}</div><span class="pl-ph">${esc(label)}</span><span class="num pl-name">${esc(s.n)}</span>${ph!=='work'&&s.sub?`<span class="pl-ph">${esc(s.sub)}</span>`:''}<span class="num pl-num" id="plNum">${ph==='work'&&s.t==='r'?'×'+s.a:''}</span><span class="pl-ph" id="plSub"></span><p class="pl-how">${esc(s.how)}</p></div><div class="pl-ctl">${ctl}</div>`;
-  tickPl();demoGo();
+  p.innerHTML=`<div class="pl-top"><button class="x" data-a="pl-quit" aria-label="End session">×</button><div><b>${esc(pl.name)}</b><div class="pl-prog"><i style="width:${(pl.i+(ph==='work'?.5:0))/n*100}%"></i></div></div><span class="num">${pl.i+1}/${n}</span></div><div class="pl-main">${demoHtml(s)}<span class="pl-ph">${esc(label)}</span><span class="num pl-name">${esc(s.n)}</span>${ph!=='work'&&s.sub?`<span class="pl-ph">${esc(s.sub)}</span>`:''}<span class="num pl-num" id="plNum">${ph==='work'&&s.t==='r'?'×'+s.a:''}</span><span class="pl-ph" id="plSub"></span><p class="pl-how">${esc(s.how)}</p></div><div class="pl-ctl">${ctl}</div>`;
+  tickPl();demoVid();demoGo();
 }
 function tickPl(){
   if(!pl||pl.done)return;const now=pl.paused||Date.now(),s=pl.steps[pl.i];

@@ -8,6 +8,7 @@ on:
       - 'firebase-config.js'
       - 'firestore.rules'
       - 'vendor/**'
+      - 'video/**'
       - 'android-app/**'
       - 'tests/**'
       - '.github/workflows/android.yml'

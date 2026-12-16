@@ -1,5 +1,5 @@
 // Offline support: keeps the app working with no signal on a ride.
-const CACHE = 'ride-rise-v3';
+const CACHE = 'ride-rise-v4';
 const SHELL = ['./', './index.html', './firebase-config.js', './vendor/firebase.js', './vendor/leaflet.js', './vendor/leaflet.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
   const url = new URL(req.url);
   // App page: try the network first so updates arrive, fall back to the cached copy offline.
   if (req.mode === 'navigate') {

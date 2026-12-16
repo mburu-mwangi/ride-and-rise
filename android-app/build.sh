@@ -10,6 +10,7 @@ rm -rf www android
 mkdir www
 cp ../index.html ../firebase-config.js ../manifest.webmanifest ../icon-192.png ../icon-512.png ../apple-touch-icon.png www/
 cp -r ../vendor www/vendor
+cp -r ../video www/video
 
 npm ci
 npx cap add android
