@@ -8,7 +8,7 @@ VERSION_NAME="${2:-1.0.$VERSION_CODE}"
 
 rm -rf www android
 mkdir www
-cp ../index.html ../firebase-config.js ../manifest.webmanifest ../icon-192.png ../icon-512.png ../apple-touch-icon.png www/
+cp ../index.html ../privacypolicy.html ../firebase-config.js ../manifest.webmanifest ../icon-192.png ../icon-512.png ../apple-touch-icon.png www/
 cp -r ../vendor www/vendor
 cp -r ../video www/video
 

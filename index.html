@@ -181,6 +181,10 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
 .row.tap:hover b{text-decoration:underline}
 .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:800 16px Archivo,sans-serif;color:#fff;flex:none;background:var(--wo)}
 .search{margin-bottom:6px}
+.hrl{margin:6px 0 0;font-size:15px;color:inherit;opacity:.9}.hrl b{font-size:22px}.hrl::before{content:'♥ ';color:#ff5a6e}
+.dev3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px}.dev3 h3{margin:0 0 4px}.dev3 p{margin:0 0 8px}
+.dacts{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.imp{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .elev{margin:4px 0 2px}.elev svg{display:block;width:100%;height:110px;border-radius:10px;background:var(--bg)}
 .elx{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute);margin-top:4px}
 #people .frow:last-child{border-bottom:0}
@@ -253,10 +257,12 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
             <div><span class="num" id="lKcal">0</span><span class="lbl">kcal</span></div>
           </div>
           <p class="gps" id="gps"><i></i><span>GPS starts when you press Start.</span></p>
+          <p class="hrl" id="hrLine" hidden><b class="num" id="lHr">0</b> bpm</p>
         </div>
         <div class="map" id="liveMap" hidden style="margin-top:14px"></div>
         <div class="ctrl" id="ctrl"></div>
         <label class="chk" style="margin-top:12px"><input type="checkbox" id="apOn"> Auto-pause when I stop</label>
+        <p style="margin:8px 0 0"><button class="linkbtn" id="hrBtn" data-a="hr-on">♥ Connect watch heart rate</button></p>
         <p class="note" id="trackNote">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed, time and the hills you climb.</p>
       </div>
       <div class="card">
@@ -323,11 +329,20 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
           <label>Units<select id="pUnit"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label>
           <label><span id="pGoalL">Weekly ride goal (km)</span><input type="number" id="pGoal" min="1" step="1" inputmode="numeric"></label>
           <label>Rest between exercises (s)<input type="number" id="pRest" min="5" max="120" step="5" inputmode="numeric"></label>
+          <label>Birth year<input type="number" id="pBy" min="1920" max="2020" step="1" inputmode="numeric" placeholder="Optional"></label>
+          <label>Sex<select id="pSex"><option value="">Not set</option><option value="m">Male</option><option value="f">Female</option></select></label>
           <label class="chk" style="align-self:center"><input type="checkbox" id="pVoice">Spoken cues</label>
           <button class="btn span2" type="submit">Save</button>
         </form>
         <p class="note" id="sync"></p>
         <div id="backup" hidden style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px"><button class="btn ghost" data-a="export">Back up data</button><label class="btn ghost" style="color:inherit;font-size:16px">Restore backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+      </div>
+      <div class="card span2" id="devices"><h2>Watch and heart rate</h2><div id="devHint"></div>
+        <div class="dev3">
+          <section><h3>Live heart rate</h3><p class="mute">See your heart rate while you ride, run or train, and get calories from it. First switch on heart rate sharing on your watch (often called <b>broadcast heart rate</b>), or wear a Bluetooth chest strap.</p><div id="devHr"></div></section>
+          <section><h3>Import from your watch app</h3><p class="mute">Export a single activity from your watch’s app as a GPX, TCX or FIT file (or the ZIP Garmin gives you) and pick it here. Route, heart rate and calories come with it.</p><div class="dacts"><label class="btn ghost" style="color:inherit;font-size:16px">Choose files<input type="file" id="impAct" multiple hidden></label></div></section>
+          <section><h3>Health Connect</h3><div id="devHc"></div></section>
+        </div>
       </div>
       <div class="card span2" id="getApp" style="border-top:8px solid var(--red)"><h2>Get the Android app</h2>
         <p style="max-width:46em">The app records rides, runs and walks with your phone locked in a pocket or bag, the way Strava does. Chrome can only use GPS while the screen is on.</p>
@@ -374,7 +389,7 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DAY=864e5;
-const DEF={kind:'profile',id:'profile',kg:75,cm:175,unit:'km',goal:60,rest:20,voice:true,ap:true};
+const DEF={kind:'profile',id:'profile',kg:75,cm:175,unit:'km',goal:60,rest:20,voice:true,ap:true,by:0,sex:''};
 const TYPES={ride:{n:'Ride',c:'var(--ride)'},run:{n:'Run',c:'var(--run)'},walk:{n:'Walk',c:'var(--walk)'},wo:{n:'Workout',c:'var(--wo)'},st:{n:'Stretch',c:'var(--st)'}};
 const LS='rideRise.items.v1',LL='rideRise.live.v1';
 const LV=[{n:'Beginner',m:1,r:1,met:4.5},{n:'Intermediate',m:1.25,r:2,met:6},{n:'Advanced',m:1.5,r:3,met:8}];
@@ -720,6 +735,8 @@ function met(type,kmh){
 }
 const kcalAct=(type,km,sec)=>sec>0?Math.round(met(type,km/(sec/3600))*P().kg*sec/3600):0;
 const kcalMet=(m,sec)=>Math.round(m*P().kg*sec/3600);
+// This session's calories: from heart rate when it was recorded for at least half the time, else from speed.
+function liveKcal(type,km,sec,t0){const h=typeof hrOf==='function'&&hrOf(t0,Date.now());const k=h&&h.cover>=.5?hrKcal(h.avg,sec):0;return k||kcalAct(type,km,sec)}
 const colOf=o=>o.kind==='act'?TYPES[o.type].c:TYPES[o.kind].c;
 const titleOf=o=>o.kind==='act'?TYPES[o.type].n:o.name;
 function examples(){
@@ -748,6 +765,7 @@ function unwake(){if(live||pl)return;try{wl&&wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();stopPre();return}
   if(!NATIVE&&live&&live.mv)live.mv.t=Date.now();
+  if(NATIVE&&P().hc&&Date.now()-(window.__hcT||0)>600000){window.__hcT=Date.now();hcImport(false)}
   preGps();
   if(live||pl){wl=null;wake()}
   if(!NATIVE&&live&&!live.paused&&hiddenAt&&Date.now()-hiddenAt>60000)sheet(`<h2>GPS paused while the screen was off</h2><p style="margin:0">Chrome stops location when the phone locks, so the ${hms((Date.now()-hiddenAt)/1000)} the screen was off is counted as a straight line between the two points. You can correct the distance when you finish.</p><p class="mute" style="margin:0">To record with the phone in your pocket, use the Android app: Progress → Get the Android app.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>`);
@@ -793,7 +811,7 @@ function tickLive(){
   const t=live?live.type:tType,sec=live?elapsed()/1000:0,km=live?live.km:0;
   setNum('#lTime',hms(sec));setNum('#lDist',fd(km));
   setNum('#lSpd',sec>20&&km>0?toU(km/(sec/3600)).toFixed(1):'0.0');
-  setNum('#lKcal',String(kcalAct(t,km,sec)));
+  setNum('#lKcal',String(live?liveKcal(t,km,sec,live.t0):0));
   setNum('#lState',!live?'Ready to '+TYPES[t].n.toLowerCase():live.paused?'Paused':live.auto?'Auto-paused. Move to carry on':TYPES[t].n+' in progress');
   const g=$('#gps'),ready=pre&&pre.accu!=null&&pre.accu<=GOOD,st=!live?(!pre?'':ready?'on':'wait'):live.gps;g.className='gps '+st;
   const msg=!live?(!pre?'GPS starts when you press Start.':pre.accu==null?'Finding GPS…':ready?'GPS ready, accurate to about '+pre.accu+' m':'Finding precise GPS… now about '+pre.accu+' m. Best to wait for green.')
@@ -849,12 +867,13 @@ function renderProgress(){
   const cat=b<18.5?'Underweight':b<25?'Healthy range':b<30?'Overweight':'Obese range';
   $('#bmi').innerHTML=`<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:end"><div><span class="num bmi">${b.toFixed(1)}</span><small style="display:block">BMI, ${cat.toLowerCase()}</small></div><div><span class="num" style="font-size:28px">${kg.toFixed(1)} kg</span><small style="display:block">${(kg*2.20462).toFixed(0)} lb at ${p.cm} cm</small></div></div><p class="note">BMI ranges for adults: under 18.5 underweight, 18.5 to 24.9 healthy, 25 to 29.9 overweight. It doesn't tell muscle from fat.</p>`;
   $('#wList').innerHTML=ws.slice(0,6).map((o,i)=>{const nx=ws[i+1],d=nx?o.kg-nx.kg:0;return`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span>${new Date(o.date+'T12:00').toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}</span><span class="num">${o.kg.toFixed(1)} kg${nx?` <small>${d>0?'+':''}${d.toFixed(1)}</small>`:''}</span><button class="x" data-a="del" data-id="${esc(o.id)}" aria-label="Delete weight entry">×</button></div>`}).join('');
-  if(!$('#prof').contains(document.activeElement)){$('#pKg').value=p.kg;$('#pCm').value=p.cm;$('#pUnit').value=p.unit;$('#pGoal').value=Math.round(toU(p.goal));$('#pRest').value=p.rest;$('#pVoice').checked=!!p.voice}
+  if(!$('#prof').contains(document.activeElement)){$('#pKg').value=p.kg;$('#pCm').value=p.cm;$('#pUnit').value=p.unit;$('#pGoal').value=Math.round(toU(p.goal));$('#pRest').value=p.rest;$('#pVoice').checked=!!p.voice;$('#pBy').value=p.by||'';$('#pSex').value=p.sex||''}
   $('#pGoalL').textContent='Weekly ride goal ('+du()+')';
   const showBk=window.top===window.self;$('#backup').style.display=showBk?'flex':'none';
   $('#getApp').style.display=NATIVE?'none':'';
   if(NATIVE&&!$('#pasteBtn')){$('#backup').querySelector('[data-a=export]').textContent='Copy backup';$('#backup').insertAdjacentHTML('beforeend','<button class="btn ghost" id="pasteBtn" data-a="paste-open">Paste backup</button>')}
   $('#sync').textContent=user?'Synced to your account ('+(user.email||'')+'), so your phone and the web show the same sessions.':fb?'Saved on this device only. Sign in on the Friends tab to sync your phone and the web, and to add friends.':(NATIVE?'Saved in the app on this phone. Copy a backup now and then.':'Saved in this browser on this device.');
+  renderDevices();
   const R=realLogs().sort((a,b)=>b.start-a.start);
   $('#history').innerHTML=R.length?R.slice(0,40).map(o=>rowH(o,true)).join(''):'<p class="mute">Your saved rides, runs, walks, workouts and stretches will be listed here.</p>';
 }
@@ -925,7 +944,7 @@ async function addHills(o,pts){
     if(!h||!items.has(o.id))return null;
     const e=h.e.map((v,i,a)=>(a[Math.max(0,i-1)]+v+a[Math.min(a.length-1,i+1)])/3),cl=climbOf(e,src==='dem'?2:5);
     const r=await getRoute(o.id);if(r&&r.p){r.ed=encTimes(h.d.map(x=>Math.round(x*1000)));r.ee=encTimes(e.map(v=>Math.round(v)));r.es=src;await saveRoute(o.id,r)}
-    const cur=items.get(o.id);if(!cur)return null;const kc=climbKcal(cur.type,cl.up);
+    const cur=items.get(o.id);if(!cur)return null;const kc=cur.kb?0:climbKcal(cur.type,cl.up);
     const n={...cur,up:cl.up,dn:cl.dn,kc,es:src,kcal:Math.max(0,(cur.kcal||0)-(cur.kc||0))+kc};put(n);return n;
   }finally{delete hillsBusy[o.id]}
 }
@@ -954,8 +973,10 @@ async function openAct(o,who){
   st.push([hms(sec),o.el?'moving time':'time']);
   if(isAct&&km&&sec){if(ride)st.push([toU(km/(sec/3600)).toFixed(1),'avg '+(isMi()?'mph':'km/h')]);else st.push([pace(sec/toU(km)),'min per '+du()])}
   if(isAct&&o.up!=null)st.push([o.up+' m','climbed']);
+  if(o.hr)st.push([String(o.hr),'avg bpm'+(o.hrx?', max '+o.hrx:'')]);
   st.push([String(o.kcal||0),'kcal']);
   sheet(`<h2>${esc(titleOf(o))}</h2><p class="mute" style="margin:-8px 0 0">${who?esc(who)+'. ':''}${esc(when(o.start))}${o.note?'. '+esc(o.note):''}</p>
+    ${o.src||o.kb?`<p class="mute" style="margin:0">${o.src==='hc'?'From Health Connect'+(o.dev?' ('+esc(o.dev)+')':'')+'. ':o.src==='file'?'Imported from a watch file. ':''}${o.kb==='hr'?'Calories from heart rate.':o.kb==='watch'?'Calories from your watch.':''}</p>`:''}
     <div class="stats">${st.map(x=>`<div><span class="num">${x[0]}</span><small>${x[1]}</small></div>`).join('')}</div>
     ${isAct?'<div class="map tall" id="actMap"><p class="mute" style="padding:16px;margin:0">Loading route…</p></div>':''}
     <div id="actExtra"></div>
@@ -973,7 +994,7 @@ async function openAct(o,who){
   drawMap('actMap',pts,{hidden:!!who,caption:who?'Start and finish hidden':''});
   let x='';
   if(prof)x+=elevSvg(prof.d,prof.e,TYPES[o.type].c);
-  if(o.up!=null)x+=`<p class="mute" style="margin:0">${o.up} m up and ${o.dn||0} m down${o.kc?`. Climbing added ${o.kc} kcal`:''}. Heights from ${o.es==='gps'?'your phone’s GPS (rougher, used when offline)':'a world height map'}.</p>`;
+  if(o.up!=null)x+=`<p class="mute" style="margin:0">${o.up} m up and ${o.dn||0} m down${o.kc?`. Climbing added ${o.kc} kcal`:o.kb?'. The calories already include it':''}. Heights from ${o.es==='gps'?'your phone’s GPS (rougher, used when offline)':'a world height map'}.</p>`;
   else if(!who&&!hillsTried[o.id])x+='<p class="mute" style="margin:0" id="hillMsg">Checking the hills on this route…</p>';
   if(o.el)x+=`<p class="mute" style="margin:0">Moving time ${hms(sec)}. Total time with stops ${hms(o.el)}.</p>`;
   if(!who)x+=`<p class="mute" style="margin:0">${pts.length} GPS points recorded${acc?`, average accuracy ±${acc} m`:''}.</p>`;
@@ -1093,6 +1114,198 @@ async function addFriend(un,show){
   }catch(err){show(navigator.onLine===false?'You’re offline. Connect to send a request.':'Couldn’t send the request. Try again.')}
 }
 
+/* ---------- watch: heart rate, files, Health Connect ---------- */
+// Calories from heart rate (Keytel et al. 2005), used when a heart rate was recorded for most of a
+// session and your birth year and sex are set. It already reflects hills, wind and effort.
+function hrKcal(avg,sec){const p=P(),age=p.by?new Date().getFullYear()-p.by:0;if(!avg||avg<80||!age||!p.sex)return 0;
+  const m=p.sex==='f'?(-20.4022+0.4472*avg-0.1263*p.kg+0.074*age):(-55.0969+0.6309*avg+0.1988*p.kg+0.2017*age);return Math.max(0,Math.round(m/4.184*sec/60))}
+const hrReady=()=>{const p=P();return!!(p.by&&p.sex)};
+let hrL=[],hrBuf=[],hrDev=null,hrState='off',hrLast=0,hrWant=false,hrTry=0;
+const HRS='0000180d-0000-1000-8000-00805f9b34fb',HRM='00002a37-0000-1000-8000-00805f9b34fb',HRK='rideRise.hrDev';
+function hrIn(dv){try{const f=dv.getUint8(0),b=f&1?dv.getUint16(1,true):dv.getUint8(1);if(b<25||b>240)return;const t=Date.now();hrLast=b;
+  if(!hrBuf.length||t-hrBuf[hrBuf.length-1][0]>=900)hrBuf.push([t,b]);if(hrBuf.length>20000)hrBuf=hrBuf.slice(-15000);if(hrState!=='on'){hrState='on';renderHr()}else showHr()}catch(e){}}
+function hexDV(h){const a=String(h||'').replace(/[^0-9a-f]/gi,'').match(/../g)||[];return new DataView(new Uint8Array(a.map(x=>parseInt(x,16))).buffer)}
+// Heart rate between two times: average, highest, and how much of the time it covers.
+function hrOf(t0,t1){const a=hrBuf.filter(x=>x[0]>=t0&&x[0]<=t1);if(a.length<5)return null;
+  const avg=Math.round(a.reduce((s,x)=>s+x[1],0)/a.length),mx=Math.max(...a.map(x=>x[1])),cover=Math.min(1,a.length/Math.max(1,(t1-t0)/1000));return{avg,mx,cover,a}}
+async function hrConnect(){
+  hrWant=true;hrState='wait';renderHr();
+  try{
+    if(NATIVE){const BL=plug('BluetoothLe');if(!BL)throw new Error('none');
+      await BL.initialize({androidNeverForLocation:false});
+      hrL.forEach(l=>{try{l.remove()}catch(e){}});hrL=[];
+      let id=hrDev&&hrDev.id,name=hrDev&&hrDev.name;if(!id)try{const sv=JSON.parse(localStorage.getItem(HRK)||'null');if(sv){id=sv.id;name=sv.name}}catch(e){}
+      if(!id){const d=await BL.requestDevice({services:[HRS]});id=d.deviceId;name=d.name||'Heart rate'}
+      hrDev={id,name};try{localStorage.setItem(HRK,JSON.stringify(hrDev))}catch(e){}
+      hrL.push(await BL.addListener('disconnected|'+id,hrDrop));await BL.connect({deviceId:id,timeout:15000});
+      hrL.push(await BL.addListener('notification|'+id+'|'+HRS+'|'+HRM,ev=>hrIn(hexDV(ev&&ev.value))));
+      await BL.startNotifications({deviceId:id,service:HRS,characteristic:HRM});
+    }else{
+      if(!navigator.bluetooth){hrState='off';hrWant=false;renderHr();return sheet('<h2>Bluetooth isn’t available here</h2><p style="margin:0">Use Chrome on your Android phone (or the Ride &amp; Rise app) to connect a watch or heart rate strap.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>')}
+      const dev=hrDev&&hrDev.web||await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
+      hrDev={name:dev.name||'Heart rate',web:dev};dev.ongattserverdisconnected=hrDrop;
+      const srv=await dev.gatt.connect(),c=await(await srv.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+      c.oncharacteristicvaluechanged=e=>hrIn(e.target.value);await c.startNotifications();
+    }
+    hrTry=0;if(hrState!=='on'){hrState='conn';renderHr()}toast('Connected to '+hrDev.name);
+  }catch(e){
+    const cancelled=/cancel|chooser|User/i.test(String(e&&(e.message||e)));
+    if(NATIVE&&hrDev&&!cancelled&&hrTry<1){hrTry++;try{localStorage.removeItem(HRK)}catch(x){}hrDev=null;return hrConnect()}
+    hrState='off';hrWant=false;renderHr();if(!cancelled)toast('Couldn’t connect. Check the watch is sharing heart rate and close by.');
+  }
+}
+function hrDrop(){if(hrState==='off')return;hrState='lost';renderHr();
+  if(hrWant&&(live||pl))setTimeout(()=>{if(hrWant&&hrState==='lost'&&hrDev)hrConnect()},4000)}
+async function hrDisconnect(forget){hrWant=false;hrState='off';
+  try{if(hrDev&&hrDev.web&&hrDev.web.gatt.connected)hrDev.web.gatt.disconnect();if(hrDev&&hrDev.id){const BL=plug('BluetoothLe');BL&&await BL.disconnect({deviceId:hrDev.id})}}catch(e){}
+  if(forget){hrDev=null;try{localStorage.removeItem(HRK)}catch(e){}}renderHr()}
+function showHr(){const on=hrState==='on'&&Date.now()-(hrBuf.length?hrBuf[hrBuf.length-1][0]:0)<10000;
+  const l=$('#hrLine');if(l){l.hidden=!on;setNum('#lHr',String(hrLast))}const s=$('#plHr');if(s){s.hidden=!on;s.textContent='♥ '+hrLast}}
+function renderHr(){
+  const b=$('#hrBtn');if(b)b.textContent=hrState==='on'||hrState==='conn'?'♥ '+(hrDev?hrDev.name:'Heart rate')+' connected. Disconnect':hrState==='wait'?'Connecting…':hrState==='lost'?'♥ Heart rate lost. Reconnect':'♥ Connect watch heart rate';
+  if(b)b.dataset.a=hrState==='on'||hrState==='conn'?'hr-off':'hr-on';showHr();
+  const d=$('#devHr');if(d)d.innerHTML=hrState==='on'||hrState==='conn'?`<p style="margin:0">Connected to <b>${esc(hrDev?hrDev.name:'heart rate')}</b>${hrLast?`: <span class="num">${hrLast}</span> bpm`:''}.</p><div class="dacts"><button class="btn ghost" data-a="hr-off">Disconnect</button>${NATIVE?'<button class="btn ghost" data-a="hr-forget">Forget this watch</button>':''}</div>`
+    :`<div class="dacts"><button class="btn" data-a="hr-on">${hrState==='wait'?'Connecting…':'Connect heart rate'}</button></div>`;
+}
+
+/* Files from a watch app: GPX, TCX, FIT, or a ZIP holding one (Garmin's "Export original"). */
+async function unzipFirst(buf){
+  const d=new DataView(buf);let i=0;
+  while(i+30<=buf.byteLength&&d.getUint32(i,true)===0x04034b50){
+    const m=d.getUint16(i+8,true),cs=d.getUint32(i+18,true),nl=d.getUint16(i+26,true),xl=d.getUint16(i+28,true),fl=d.getUint16(i+6,true);
+    const name=new TextDecoder().decode(new Uint8Array(buf,i+30,nl)),st=i+30+nl+xl;
+    if(fl&8||!cs)throw new Error('zip');const data=buf.slice(st,st+cs);
+    if(/\.(fit|gpx|tcx)$/i.test(name)){if(m===0)return{name,buf:data};if(m===8){const r=new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')));return{name,buf:await r.arrayBuffer()}}}
+    i=st+cs}
+  throw new Error('zip');
+}
+const sportOf=s=>{s=String(s||'').toLowerCase();return/bik|cycl|ride|ebike/.test(s)?'ride':/run|jog/.test(s)?'run':/walk|hik/.test(s)?'walk':''};
+function parseXmlAct(txt){
+  const x=new DOMParser().parseFromString(txt,'application/xml');if(x.querySelector('parsererror'))throw new Error('xml');
+  const kids=(el,n)=>[...el.getElementsByTagNameNS('*',n)],val=(el,n)=>{const e=kids(el,n)[0];return e?e.textContent.trim():null};
+  const P0=[],H=[];let type='',kcal=0,dist=0,timer=0;
+  if(kids(x,'TrainingCenterDatabase').length){
+    const a=kids(x,'Activity')[0];if(a)type=sportOf(a.getAttribute('Sport'));
+    kids(x,'Lap').forEach(l=>{kcal+=+val(l,'Calories')||0;dist+=+val(l,'DistanceMeters')||0;timer+=+val(l,'TotalTimeSeconds')||0});
+    kids(x,'Trackpoint').forEach(tp=>{const t=Date.parse(val(tp,'Time'));if(!isFinite(t))return;const la=val(tp,'LatitudeDegrees'),lo=val(tp,'LongitudeDegrees'),e=val(tp,'AltitudeMeters'),hr=tp.getElementsByTagNameNS('*','HeartRateBpm')[0];
+      if(la!=null&&lo!=null)P0.push([+la,+lo,t,e!=null?+e:null]);if(hr){const v=+val(hr,'Value');if(v)H.push([t,v])}});
+    // Lap distances include stretches with no position; the laps' own sums are the watch's figures.
+  }else{
+    type=sportOf(val(x,'type')||(kids(x,'trk')[0]&&val(kids(x,'trk')[0],'name')));
+    kids(x,'trkpt').forEach(tp=>{const t=Date.parse(val(tp,'time'));const e=val(tp,'ele'),hr=val(tp,'hr');
+      P0.push([+tp.getAttribute('lat'),+tp.getAttribute('lon'),isFinite(t)?t:null,e!=null?+e:null]);if(hr&&isFinite(t))H.push([t,+hr])});
+  }
+  return{type,P0,H,kcal,dist,timer};
+}
+function parseFit(buf){
+  const d=new DataView(buf),hs=d.getUint8(0);if(buf.byteLength<14||String.fromCharCode(d.getUint8(8),d.getUint8(9),d.getUint8(10),d.getUint8(11))!=='.FIT')throw new Error('fit');
+  const end=Math.min(buf.byteLength,hs+d.getUint32(4,true)),defs={},P0=[],H=[],T0=631065600000;let i=hs,lastTs=0,type='',kcal=0,dist=0,timer=0;
+  const rd=(o,sz,bt,le)=>{const b=bt&0x1f;
+    if(sz===1){const v=b===1?d.getInt8(o):d.getUint8(o);return(b===1?v===0x7f:v===0xff)?null:v}
+    if(sz===2){const v=b===3?d.getInt16(o,le):d.getUint16(o,le);return(b===3?v===0x7fff:v===0xffff)?null:v}
+    if(sz===4){const v=b===5?d.getInt32(o,le):d.getUint32(o,le);return(b===5?v===0x7fffffff:v===0xffffffff)?null:v}return null};
+  while(i<end){const h=d.getUint8(i++);
+    if(h&0x80){const df=defs[(h>>5)&3];if(!df)throw new Error('fit');const off=h&0x1f;let ts=(lastTs&~0x1f)+off;if(off<(lastTs&0x1f))ts+=0x20;lastTs=ts;rec(df,i,ts);i+=df.len;continue}
+    const lt=h&0xf;
+    if(h&0x40){const le=d.getUint8(i+1)===0,g=d.getUint16(i+2,le),nf=d.getUint8(i+4);i+=5;const f=[];let len=0;
+      for(let k=0;k<nf;k++){f.push({n:d.getUint8(i),sz:d.getUint8(i+1),bt:d.getUint8(i+2),o:len});len+=d.getUint8(i+1);i+=3}
+      if(h&0x20){const nd=d.getUint8(i++);for(let k=0;k<nd;k++){len+=d.getUint8(i+1);i+=3}}
+      defs[lt]={g,le,f,len};continue}
+    const df=defs[lt];if(!df)throw new Error('fit');rec(df,i,null);i+=df.len}
+  function rec(df,o,cts){const v={};df.f.forEach(f=>{v[f.n]=rd(o+f.o,f.sz,f.bt,df.le)});
+    if(v[253]!=null)lastTs=v[253];const ts=v[253]!=null?v[253]:cts;
+    if(df.g===20&&ts!=null){const t=T0+ts*1000,alt=v[78]!=null?v[78]/5-500:v[2]!=null?v[2]/5-500:null;
+      if(v[0]!=null&&v[1]!=null)P0.push([v[0]*180/2147483648,v[1]*180/2147483648,t,alt]);if(v[3])H.push([t,v[3]])}
+    else if(df.g===18){if(v[5]!=null&&!type)type={1:'run',2:'ride',11:'walk',17:'walk'}[v[5]]||'';if(v[11])kcal+=v[11];if(v[9])dist+=v[9]/100;if(v[8])timer+=v[8]/1000}
+    else if(df.g===12&&v[0]!=null&&!type)type={1:'run',2:'ride',11:'walk',17:'walk'}[v[0]]||''}
+  return{type,P0,H,kcal,dist,timer};
+}
+async function readActFile(f){
+  let buf=await f.arrayBuffer(),name=f.name;
+  if(new DataView(buf).getUint32(0,true)===0x04034b50){const z=await unzipFirst(buf);buf=z.buf;name=z.name}
+  const r=/\.fit$/i.test(name)||(buf.byteLength>12&&new TextDecoder().decode(new Uint8Array(buf,8,4))==='.FIT')?parseFit(buf):parseXmlAct(new TextDecoder().decode(buf));
+  const P0=r.P0.filter(p=>isFinite(p[0])&&isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&!(p[0]===0&&p[1]===0));
+  const times=[...P0.map(p=>p[2]),...r.H.map(h=>h[0])].filter(t=>t!=null&&isFinite(t));if(!times.length)throw new Error('empty');
+  const start=Math.min(...times),last=Math.max(...times);let km=0;for(let k=1;k<P0.length;k++)km+=hav(ll(P0[k-1]),ll(P0[k]));
+  if(r.dist>0)km=r.dist/1000;
+  // Route points about every 8 m, like the app's own recordings, with seconds from the start and height.
+  const pts=[];P0.forEach(p=>{const q=pts[pts.length-1];if(!q||hav(ll(q),ll(p))>=0.008)pts.push([+p[0].toFixed(5),+p[1].toFixed(5),Math.max(0,Math.round(((p[2]??start)-start)/1000)),p[3]!=null&&isFinite(p[3])?Math.round(p[3]):undefined])});
+  pts.forEach(p=>{if(p[3]===undefined)p.length=3});
+  return{name:f.name,type:r.type||'ride',start,dur:Math.round(r.timer>0?r.timer:(last-start)/1000),km,kcal:Math.round(r.kcal),pts,hr:r.H.filter(h=>h[0]>=start)};
+}
+let impQ=[];
+async function importFiles(files){
+  impQ=[];const bad=[];
+  for(const f of files){try{const a=await readActFile(f);if(a.dur<60)throw new Error('short');impQ.push(a)}catch(e){bad.push(f.name)}}
+  if(!impQ.length)return sheet(`<h2>Couldn’t read ${files.length>1?'those files':'that file'}</h2><p style="margin:0">Ride &amp; Rise reads GPX, TCX and FIT files, and ZIP files holding one, of sessions over a minute long. In your watch app, look for <b>Export</b> or <b>Share</b> on a single activity.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>`);
+  sheet(`<h2>Bring in from your watch</h2>${impQ.map((a,i)=>{const dup=dupOf(a.start,a.dur);return`<div class="imp"><div><b>${esc(when(a.start))}</b><small class="mute" style="display:block">${a.km?fd(a.km)+' '+du()+', ':''}${mins(a.dur)}${a.hr.length?', heart rate':''}${a.pts.length>1?', route':''}${dup?'. <b>Already in your log</b>':''}</small></div><select id="impT${i}" aria-label="Type">${['ride','run','walk'].map(t=>`<option value="${t}" ${a.type===t?'selected':''}>${TYPES[t].n}</option>`).join('')}</select></div>`}).join('')}${bad.length?`<p class="mute" style="margin:0">Skipped: ${esc(bad.join(', '))}.</p>`:''}<div class="acts"><button class="btn" data-a="imp-go">Import</button><button class="btn ghost" data-a="sheet-close">Cancel</button></div>`);
+}
+// A session already logged at about the same time (recorded in the app and on the watch).
+const dupOf=(start,dur)=>[...items.values()].find(o=>(o.kind==='act'||o.kind==='wo')&&!o.ex&&Math.abs(o.start-start)<Math.max(300000,(dur||0)*1000*.5));
+async function saveImported(a,type,src,dev){
+  if(dupOf(a.start,a.dur))return null;
+  const o={id:'act-'+a.start,kind:'act',type,start:a.start,dur:a.dur,km:+(a.km||0).toFixed(3),src,gps:a.pts.length>1};if(dev)o.dev=dev;if(a.hc)o.hc=a.hc;
+  const h=a.hr.length>=5?{avg:Math.round(a.hr.reduce((s,x)=>s+x[1],0)/a.hr.length),mx:Math.max(...a.hr.map(x=>x[1])),cover:Math.min(1,a.hr.length/Math.max(1,a.dur))}:null;
+  if(h){o.hr=h.avg;o.hrx=h.mx}
+  const hk=h&&h.cover>=.5?hrKcal(h.avg,a.dur):0;
+  if(hk){o.kcal=hk;o.kb='hr'}else if(a.kcal>0){o.kcal=a.kcal;o.kb='watch'}else o.kcal=kcalAct(type,o.km,a.dur);
+  let r=null;
+  if(a.pts.length>=2){r={p:encPoly(a.pts),t:encTimes(a.pts.map(x=>x[2])),n:a.pts.length,acc:0};o.rt=1;
+    if(a.pts.filter(x=>x[3]!=null).length>=a.pts.length*.8){let la=a.pts.find(x=>x[3]!=null)[3];r.a=encTimes(a.pts.map(x=>la=x[3]!=null?x[3]:la))}}
+  if(r&&a.hr.length){const hs=a.hr.filter((x,i)=>i%5===0);r.ht=encTimes(hs.map(x=>Math.round((x[0]-a.start)/1000)));r.hv=encTimes(hs.map(x=>x[1]))}
+  if(r)await saveRoute(o.id,r);put(o);if(r)addHills(o,a.pts);return o;
+}
+
+/* Health Connect (Android app): Android's shared health store. Samsung Health, Fitbit, Google Fit,
+   Garmin, Amazfit (Zepp), Huawei and others can write watch workouts and heart rate into it. */
+const HCAPP='io.github.mburumwangi.rideandrise';
+const hcMap=w=>({cycling:'ride',bikingStationary:'ride',handCycling:'ride',running:'run',runningTreadmill:'run',walking:'walk',hiking:'walk'}[w]||'');
+const hcName=w=>String(w||'workout').replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
+let hcBusy=false;
+async function hcConnect(){
+  const H=plug('Health');if(!H)return;
+  try{const a=await H.isAvailable();
+    if(!a.available)return sheet('<h2>Health Connect isn’t on this phone</h2><p style="margin:0">Install <b>Health Connect by Android</b> from the Play Store (phones with Android 14 or newer already have it), then try again.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>');
+    const st=await H.requestAuthorization({read:['workouts','heartRate'],write:['distance','calories']});
+    if(!(st.readAuthorized||[]).includes('workouts')){toast('Health Connect access wasn’t given');return}
+    put({...P(),hc:true});toast('Health Connect connected');hcImport(true);
+  }catch(e){toast('Couldn’t open Health Connect')}
+}
+async function hcImport(manual){
+  const H=plug('Health');if(!H||hcBusy||!P().hc)return;hcBusy=true;let n=0;
+  try{
+    const now=new Date(),r=await H.queryWorkouts({startDate:new Date(Date.now()-30*DAY).toISOString(),endDate:now.toISOString(),limit:200});
+    for(const w of r.workouts||[]){
+      if(w.sourceId===HCAPP||!w.platformId||[...items.values()].some(o=>o.hc===w.platformId))continue;
+      const start=Date.parse(w.startDate),end=Date.parse(w.endDate),dur=Math.round(w.duration||(end-start)/1000);if(!isFinite(start)||dur<60||dupOf(start,dur))continue;
+      let hr=[];try{const s=await H.readSamples({dataType:'heartRate',startDate:w.startDate,endDate:w.endDate,limit:5000});hr=(s.samples||[]).map(x=>[Date.parse(x.startDate),x.value]).filter(x=>x[1]>0)}catch(e){}
+      const t=hcMap(w.workoutType),dev=w.sourceName&&w.sourceName!==w.sourceId?w.sourceName:'';
+      if(t){if(await saveImported({start,dur,km:(w.totalDistance||0)/1000,kcal:Math.round(w.totalEnergyBurned||0),pts:[],hr,hc:w.platformId},t,'hc',dev))n++}
+      else{const h=hr.length>=5?Math.round(hr.reduce((s,x)=>s+x[1],0)/hr.length):0,hk=h?hrKcal(h,dur):0;
+        const o={id:'wo-hc-'+start,kind:'wo',name:hcName(w.workoutType),start,dur,kcal:hk||Math.round(w.totalEnergyBurned||0)||kcalMet(5,dur),src:'hc',hc:w.platformId};if(h)o.hr=h;if(dev)o.dev=dev;put(o);n++}
+    }
+    if(n||manual)toast(n?`Brought in ${n} session${n>1?'s':''} from Health Connect`:'No new watch sessions in Health Connect');
+  }catch(e){if(manual)toast('Couldn’t read Health Connect. Check its permissions.')}
+  hcBusy=false;
+}
+// Sends a finished session's distance and calories to Health Connect, so other health apps count it.
+async function hcPush(o){
+  const H=plug('Health');if(!H||!o||!P().hc||!P().hcw||o.src||o.hcw)return;
+  const startDate=new Date(o.start).toISOString(),endDate=new Date(o.start+(o.el||o.dur)*1000).toISOString();
+  try{if(o.km>0)await H.saveSample({dataType:'distance',value:Math.round(o.km*1000),unit:'meter',startDate,endDate});
+    if(o.kcal>0)await H.saveSample({dataType:'calories',value:o.kcal,unit:'kilocalorie',startDate,endDate});
+    const c=items.get(o.id);if(c)put({...c,hcw:1})}catch(e){}
+}
+function renderDevices(){
+  const el=$('#devices');if(!el)return;const p=P();
+  $('#devHint').innerHTML=hrReady()?'':'<p class="mute" style="margin:0 0 10px">For calories from heart rate, add your <b>birth year</b> and <b>sex</b> in “You” above.</p>';
+  renderHr();
+  const hc=$('#devHc');if(!hc)return;
+  hc.innerHTML=!NATIVE?'<p class="mute" style="margin:0">Health Connect works in the Ride &amp; Rise Android app. It brings in workouts your watch app saves on your phone (Samsung Health, Fitbit, Garmin, Zepp/Amazfit, Huawei and others), with no files to move.</p>'
+    :p.hc?`<p style="margin:0">Connected. New watch workouts come in when you open the app.</p><label class="chk" style="margin-top:10px"><input type="checkbox" id="hcw" ${p.hcw?'checked':''}> Send my rides and workouts to Health Connect</label><div class="dacts"><button class="btn" data-a="hc-import">Check for watch workouts</button><button class="btn ghost" data-a="hc-settings">Health Connect settings</button><button class="btn ghost" data-a="hc-off">Stop</button></div>`
+    :'<p style="margin:0">Brings in workouts your watch app saves on this phone, with heart rate and calories, and can send your rides back.</p><div class="dacts"><button class="btn" data-a="hc-on">Connect Health Connect</button></div>';
+}
+
 /* ---------- live tracking ---------- */
 function saveLive(){try{live?localStorage.setItem(LL,JSON.stringify(live)):localStorage.removeItem(LL)}catch(e){}}
 // Moving time. While auto-paused the clock is held at the moment the stop began.
@@ -1194,7 +1407,7 @@ function onPos(p){
   if(Date.now()-(live.sv||0)>4000){live.sv=Date.now();saveLive()}
 }
 function onErr(e){if(!live)return;if(e.code===1||(e.code===2&&live.gps!=='on'))live.gps='off'}
-function startLive(t){if(live)return;stopPre();tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
+function startLive(t){if(live)return;stopPre();if(NATIVE&&hrState==='off'&&localStorage.getItem(HRK))hrConnect();tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
 function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack();preGps()}
 function finishSheet(){
   hold();
@@ -1204,9 +1417,9 @@ function finishSheet(){
 }
 // Exact recorded seconds, unless the person changed the minutes box.
 function fSec(){const m=$('#fMin');if(!m)return 0;const v=+m.value||0;return v===+m.defaultValue&&+m.dataset.sec>0?+m.dataset.sec:Math.max(60,Math.round(v*60))}
-function fK(){const e=$('#fK');if(!e||!live)return;e.textContent=kcalAct(live.type,fromU(+$('#fKm').value||0),fSec())+' kcal'}
+function fK(){const e=$('#fK');if(!e||!live)return;e.textContent=liveKcal(live.type,fromU(+$('#fKm').value||0),fSec(),live.t0)+' kcal'}
 function manualK(){$('#mKcal').textContent=kcalAct($('#mType').value,fromU(+$('#mDist').value||0),(+$('#mMin').value||0)*60)+' kcal'}
-function hillsSaved(n){const e=$('#asK');if(!e)return;e.textContent=(n.km?fd(n.km)+' '+du()+', ':'')+n.kcal+' kcal';const h=$('#asH');if(h)h.textContent=n.up?`Including ${n.kc} kcal for ${n.up} m of climbing.`:'A flat route, no climbing.'}
+function hillsSaved(n){const e=$('#asK');if(!e)return;e.textContent=(n.km?fd(n.km)+' '+du()+', ':'')+n.kcal+' kcal';const h=$('#asH');if(h)h.textContent=n.kb==='hr'?`Calories from your heart rate (average ${n.hr} bpm), which already includes the ${n.up} m you climbed.`:n.up?`Including ${n.kc} kcal for ${n.up} m of climbing.`:'A flat route, no climbing.'}
 function afterSave(o){
   const r=o.type==='ride'?ROUT[0]:ROUT[1];
   sheet(`<h2>${TYPES[o.type].n} saved</h2><p style="margin:0" class="num"><span style="font-size:30px" id="asK">${o.km?fd(o.km)+' '+du()+', ':''}${o.kcal} kcal</span></p>${o.rt?'<p class="mute" style="margin:0" id="asH">Checking the hills on your route…</p>':''}<p class="mute" style="margin:0">${mins(o.dur)}. Cool down now with the “${r.n}” stretches while your muscles are warm.</p><div class="acts"><button class="btn" style="background:var(--st);color:#fff" data-a="rout" data-id="${r.id}">Start stretches</button><button class="btn ghost" data-a="sheet-close">Later</button></div>`);
@@ -1239,7 +1452,7 @@ function drawPl(){
   else if(ph==='work'&&s.t==='r')ctl=`<button class="btn" data-a="pl-back">Back</button><button class="btn" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn go" data-a="pl-next">Done</button>`;
   else if(ph==='rest')ctl=`<button class="btn" data-a="pl-add">+20 s</button><button class="btn" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn go" data-a="pl-skip">Skip rest</button>`;
   else ctl=`<button class="btn" data-a="pl-back">Back</button><button class="btn go" data-a="pl-pause">${pl.paused?'Resume':'Pause'}</button><button class="btn" data-a="pl-skip">Skip</button>`;
-  p.innerHTML=`<div class="pl-top"><button class="x" data-a="pl-quit" aria-label="End session">×</button><div><b>${esc(pl.name)}</b><div class="pl-prog"><i style="width:${(pl.i+(ph==='work'?.5:0))/n*100}%"></i></div></div><span class="num">${pl.i+1}/${n}</span></div><div class="pl-main">${demoHtml(s)}<span class="pl-ph">${esc(label)}</span><span class="num pl-name">${esc(s.n)}</span>${ph!=='work'&&s.sub?`<span class="pl-ph">${esc(s.sub)}</span>`:''}<span class="num pl-num" id="plNum">${ph==='work'&&s.t==='r'?'×'+s.a:''}</span><span class="pl-ph" id="plSub"></span><p class="pl-how">${esc(s.how)}</p></div><div class="pl-ctl">${ctl}</div>`;
+  p.innerHTML=`<div class="pl-top"><button class="x" data-a="pl-quit" aria-label="End session">×</button><div><b>${esc(pl.name)}</b><div class="pl-prog"><i style="width:${(pl.i+(ph==='work'?.5:0))/n*100}%"></i></div></div><span class="num">${pl.i+1}/${n}</span></div><div class="pl-main">${demoHtml(s)}<span class="pl-ph">${esc(label)}</span><span class="num pl-name">${esc(s.n)}</span>${ph!=='work'&&s.sub?`<span class="pl-ph">${esc(s.sub)}</span>`:''}<span class="num pl-num" id="plNum">${ph==='work'&&s.t==='r'?'×'+s.a:''}</span><span class="pl-ph" id="plSub"></span><span class="pl-ph" id="plHr" hidden></span><p class="pl-how">${esc(s.how)}</p></div><div class="pl-ctl">${ctl}</div>`;
   tickPl();demoVid();demoGo();
 }
 function tickPl(){
@@ -1252,8 +1465,8 @@ function tickPl(){
 }
 function nextPl(){if(pl.i+1>=pl.steps.length)return finishPl();go(pl.i+1,pl.kind==='wo'?'rest':'ready')}
 function finishPl(){
-  const dur=Math.round((Date.now()-pl.t0-pl.pz)/1000),kcal=kcalMet(pl.met,dur);
-  put({id:pl.kind+'-'+Date.now(),kind:pl.kind,name:pl.name,start:pl.t0,dur,kcal});
+  const dur=Math.round((Date.now()-pl.t0-pl.pz)/1000),hh=hrOf(pl.t0,Date.now()),hk=hh&&hh.cover>=.5?hrKcal(hh.avg,dur):0,kcal=hk||kcalMet(pl.met,dur);
+  const so={id:pl.kind+'-'+Date.now(),kind:pl.kind,name:pl.name,start:pl.t0,dur,kcal};if(hh){so.hr=hh.avg;so.hrx=hh.mx}if(hk)so.kb='hr';put(so);hcPush(so);
   if(pl.ch){const c=items.get('challenge')||{kind:'ch',id:'challenge',done:[]};if(!c.done.includes(pl.ch))put({...c,done:[...c.done,pl.ch].sort((a,b)=>a-b)})}
   pl.done=true;pl.res={dur,kcal};beep(880,.2);setTimeout(()=>beep(1180,.3),220);speak('Well done. Session complete.');drawPl();
 }
@@ -1283,11 +1496,13 @@ document.addEventListener('click',e=>{
     case 'f-discard':sheet(`<h2>Discard this ${TYPES[live.type].n.toLowerCase()}?</h2><p class="mute" style="margin:0">${hms(elapsed()/1000)} and ${fd(live.km)} ${du()} will be lost.</p><div class="acts"><button class="btn" data-a="f-discard-yes">Discard</button><button class="btn ghost" data-a="finish">Go back</button></div>`);break;
     case 'f-discard-yes':closeSheet();stopLive();toast('Session discarded');break;
     case 'f-save':{const km=Math.max(0,fromU(+$('#fKm').value||0)),dur=fSec()||60,t=live.type;
-      const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'},tot=Math.round((Date.now()-live.t0)/1000);if(tot-dur>=60)o.el=tot;const note=$('#fNote').value.trim();if(note)o.note=note;
+      const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'},tot=Math.round((Date.now()-live.t0)/1000);if(tot-dur>=60)o.el=tot;
+      const hh=hrOf(live.t0,Date.now());if(hh){o.hr=hh.avg;o.hrx=hh.mx;const hk=hh.cover>=.5?hrKcal(hh.avg,dur):0;if(hk){o.kcal=hk;o.kb='hr'}}const note=$('#fNote').value.trim();if(note)o.note=note;
       const pts=live.pts||[];let r=null;
       if(pts.length>=2){r={p:encPoly(pts),t:encTimes(pts.map(x=>x[2])),n:pts.length,acc:live.accN?Math.round(live.accS/live.accN):0};o.rt=1;
-        if(pts.filter(x=>x[3]!=null).length>=pts.length*.8){let la=pts.find(x=>x[3]!=null)[3];r.a=encTimes(pts.map(x=>la=x[3]!=null?x[3]:la))}}
-      stopLive();if(r)saveRoute(o.id,r).finally(()=>{put(o);addHills(o,pts).then(n=>{if(n)hillsSaved(n)})});else put(o);afterSave(o);break}
+        if(pts.filter(x=>x[3]!=null).length>=pts.length*.8){let la=pts.find(x=>x[3]!=null)[3];r.a=encTimes(pts.map(x=>la=x[3]!=null?x[3]:la))}
+        if(hh){const hs=hh.a.filter((x,i)=>i%5===0);r.ht=encTimes(hs.map(x=>Math.max(0,Math.round((x[0]-o.start)/1000))));r.hv=encTimes(hs.map(x=>x[1]))}}
+      stopLive();if(r)saveRoute(o.id,r).finally(()=>{put(o);addHills(o,pts).then(n=>{if(n)hillsSaved(n);hcPush(n||o)})});else{put(o);hcPush(o)}afterSave(o);break}
     case 'sheet-close':closeSheet();break;
     case 'lv':lv=+b.dataset.l;try{localStorage.setItem('rideRise.lv',lv)}catch(x){}renderWorkouts();break;
     case 'plan':startPlan(id,lv);break;
@@ -1311,6 +1526,14 @@ document.addEventListener('click',e=>{
     case 'adopt-yes':closeSheet();adoptQ=[...items.values()].filter(o=>o._p);flushAdopt();toast('Adding your sessions to your account');break;
     case 'adopt-no':closeSheet();items.forEach((o,k)=>{if(o._p){items.delete(k);idb.del(k).catch(()=>{})}});adoptQ=[];saveLocal();render();break;
     case 'copy-un':if(me)navigator.clipboard.writeText('@'+me.username).then(()=>toast('Username copied'),()=>toast('Your username is @'+me.username));break;
+    case 'hr-on':hrConnect();break;
+    case 'hr-off':hrDisconnect(false);break;
+    case 'hr-forget':hrDisconnect(true);toast('Watch forgotten');break;
+    case 'imp-go':{const q=impQ,ts=q.map((a,i)=>(document.getElementById('impT'+i)||{}).value||a.type);impQ=[];closeSheet();(async()=>{let n=0;for(let i=0;i<q.length;i++){const t=ts[i];if(await saveImported(q[i],t,'file'))n++}toast(n?`Imported ${n} session${n>1?'s':''}`:'Those sessions are already in your log')})();break}
+    case 'hc-on':hcConnect();break;
+    case 'hc-import':hcImport(true);break;
+    case 'hc-settings':{const H=plug('Health');H&&H.openHealthConnectSettings().catch(()=>{});break}
+    case 'hc-off':put({...P(),hc:false,hcw:false});toast('Health Connect stopped. To remove access fully, use Health Connect settings.');break;
     case 'pp-add':b.disabled=true;addFriend(b.dataset.u,t=>{if(t){toast(t);b.disabled=false}});break;
     case 'pp-reload':loadPeople();break;
     case 'fr-accept':FB.updateDoc(fdoc('friendships',id),{status:'accepted',updated:Date.now()}).then(()=>toast('You’re now friends'),()=>toast('Couldn’t accept. Check your connection.'));break;
@@ -1336,7 +1559,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
 document.addEventListener('submit',e=>{const id=e.target.id;if(id==='authF'){e.preventDefault();authSubmit()}else if(id==='setupF'){e.preventDefault();setupSubmit()}else if(id==='addF'){e.preventDefault();addFriend()}});
 window.addEventListener('online',()=>renderFriends());window.addEventListener('offline',()=>renderFriends());
-document.addEventListener('change',e=>{if(e.target.id==='apOn'){const v=e.target.checked;put({...P(),ap:v});if(!v&&live&&live.auto)autoGo(0);toast(v?'Auto-pause on: the timer stops when you stop moving':'Auto-pause off');return}if(e.target.id==='listMe'&&user&&me){const v=e.target.checked;FB.setDoc(fdoc('profiles',user.uid),{listed:v},{merge:true}).then(()=>toast(v?'You’re listed in Find people':'You’re hidden from Find people. Friends can still add you by username.'),()=>{e.target.checked=!v;toast('Couldn’t save. Check your connection.')})}});
+document.addEventListener('change',e=>{if(e.target.id==='impAct'){const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f);return}if(e.target.id==='hcw'){put({...P(),hcw:e.target.checked});return}if(e.target.id==='apOn'){const v=e.target.checked;put({...P(),ap:v});if(!v&&live&&live.auto)autoGo(0);toast(v?'Auto-pause on: the timer stops when you stop moving':'Auto-pause off');return}if(e.target.id==='listMe'&&user&&me){const v=e.target.checked;FB.setDoc(fdoc('profiles',user.uid),{listed:v},{merge:true}).then(()=>toast(v?'You’re listed in Find people':'You’re hidden from Find people. Friends can still add you by username.'),()=>{e.target.checked=!v;toast('Couldn’t save. Check your connection.')})}});
 document.addEventListener('input',e=>{if(e.target.id==='pq')renderPeople();if(e.target.closest('#manual'))manualK();if(e.target.id==='fKm'||e.target.id==='fMin')fK()});
 $('#manual').addEventListener('submit',e=>{e.preventDefault();
   const t=$('#mType').value,dur=Math.round((+$('#mMin').value||0)*60),km=Math.max(0,fromU(+$('#mDist').value||0)),[y,m,d]=($('#mDate').value||dk(Date.now())).split('-').map(Number);
@@ -1346,7 +1569,7 @@ $('#manual').addEventListener('submit',e=>{e.preventDefault();
 });
 $('#wForm').addEventListener('submit',e=>{e.preventDefault();const kg=+$('#wKg').value;if(!kg)return;const date=dk(Date.now());put({kind:'wt',id:'wt-'+date,date,kg});put({...P(),kg});$('#wKg').value='';toast('Weight logged')});
 $('#prof').addEventListener('submit',e=>{e.preventDefault();const unit=$('#pUnit').value,g=+$('#pGoal').value||60,f=unit==='mi'?1/0.621371:1;
-  put({...P(),kg:+$('#pKg').value||75,cm:+$('#pCm').value||175,unit,goal:Math.round(g*f*10)/10,rest:Math.min(120,Math.max(5,+$('#pRest').value||20)),voice:$('#pVoice').checked});document.activeElement&&document.activeElement.blur();renderProgress();toast('Saved')});
+  put({...P(),kg:+$('#pKg').value||75,cm:+$('#pCm').value||175,unit,goal:Math.round(g*f*10)/10,rest:Math.min(120,Math.max(5,+$('#pRest').value||20)),voice:$('#pVoice').checked,by:(y=>y>=1920&&y<=2020?y:0)(+$('#pBy').value),sex:$('#pSex').value});document.activeElement&&document.activeElement.blur();renderProgress();toast('Saved')});
 window.addEventListener('hashchange',route);
 function restoreText(t){
   try{const d=JSON.parse(t);if(!d||d.app!=='ride-rise'||!Array.isArray(d.items))throw 0;let n=0;
@@ -1362,6 +1585,7 @@ if(live){tType=live.type;if(live.auto){live.acc=elapsed();live.rs=Date.now();liv
 route();render();
 setInterval(()=>{autoTick();if(live&&!$('#v-track').hidden)tickLive();if(pl)tickPl()},250);
 initCloud();
+if(NATIVE&&P().hc)setTimeout(()=>hcImport(false),4000);
 // Installable offline app when served from its own https address (not inside claude.ai's frame).
 if(NATIVE){
   $('#trackNote').textContent='You can lock your phone and put it in your pocket: recording carries on, with a notification showing. Don’t swipe the app away from your recent apps while recording. Calories are estimates from your weight, speed, time and the hills you climb.';
