@@ -738,7 +738,8 @@ function speak(t){if(!P().voice)return;try{speechSynthesis.cancel();speechSynthe
 async function wake(){try{if(navigator.wakeLock&&!wl)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function unwake(){if(live||pl)return;try{wl&&wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();stopPre();return}
+  preGps();
   if(live||pl){wl=null;wake()}
   if(!NATIVE&&live&&!live.paused&&hiddenAt&&Date.now()-hiddenAt>60000)sheet(`<h2>GPS paused while the screen was off</h2><p style="margin:0">Chrome stops location when the phone locks, so the ${hms((Date.now()-hiddenAt)/1000)} the screen was off is counted as a straight line between the two points. You can correct the distance when you finish.</p><p class="mute" style="margin:0">To record with the phone in your pocket, use the Android app: Progress → Get the Android app.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>`);
   hiddenAt=0;
@@ -785,8 +786,10 @@ function tickLive(){
   setNum('#lSpd',sec>20&&km>0?toU(km/(sec/3600)).toFixed(1):'0.0');
   setNum('#lKcal',String(kcalAct(t,km,sec)));
   setNum('#lState',!live?'Ready to '+TYPES[t].n.toLowerCase():live.paused?'Paused':TYPES[t].n+' in progress');
-  const g=$('#gps'),st=!live?'':live.gps;g.className='gps '+st;
-  const msg=!live?'GPS starts when you press Start.':st==='on'?'GPS on, accurate to about '+live.accu+' m':st==='wait'?'Looking for GPS signal…':'GPS isn’t available in this window. The timer keeps running; type your distance when you finish.';
+  const g=$('#gps'),ready=pre&&pre.accu!=null&&pre.accu<=GOOD,st=!live?(!pre?'':ready?'on':'wait'):live.gps;g.className='gps '+st;
+  const msg=!live?(!pre?'GPS starts when you press Start.':pre.accu==null?'Finding GPS…':ready?'GPS ready, accurate to about '+pre.accu+' m':'Finding precise GPS… now about '+pre.accu+' m. Best to wait for green.')
+    :st==='on'&&!live.lock?'Finding precise GPS… now about '+live.accu+' m. Your route starts once it’s precise.'
+    :st==='on'?'GPS on, accurate to about '+live.accu+' m':st==='wait'?'Looking for GPS signal…':'GPS isn’t available in this window. The timer keeps running; type your distance when you finish.';
   setNum('#gps span',msg);
 }
 
@@ -1003,6 +1006,19 @@ async function addFriend(){
 function saveLive(){try{live?localStorage.setItem(LL,JSON.stringify(live)):localStorage.removeItem(LL)}catch(e){}}
 const elapsed=()=>live?live.acc+(live.paused?0:Date.now()-live.rs):0;
 function hav(a,b){const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))}
+// Warm-up: while the Track tab is open, watch GPS (only if location is already allowed) so the
+// phone locks on before the ride starts, and show when it's precise.
+const GOOD=15,LOCK=20;let pre=null;
+async function preGps(){
+  if(live||pre||!navigator.geolocation||document.hidden||location.hash!=='#track')return;
+  // In Chrome, only warm up if location is already allowed (no surprise prompt). The Android app asks once at install.
+  if(!NATIVE)try{const q=navigator.permissions&&await navigator.permissions.query({name:'geolocation'});if(!q||q.state!=='granted')return}catch(e){return}
+  if(live||pre||document.hidden||location.hash!=='#track')return;
+  pre={accu:null};
+  try{pre.id=navigator.geolocation.watchPosition(p=>{if(pre){pre.accu=Math.round(p.coords.accuracy);tickLive()}},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:30000})}catch(e){pre=null}
+  tickLive();
+}
+function stopPre(){if(!pre)return;try{navigator.geolocation.clearWatch(pre.id)}catch(e){}pre=null;if(!live)tickLive()}
 function startGps(){
   if(NATIVE)return startNativeGps();
   if(!navigator.geolocation){live.gps='off';return}
@@ -1033,6 +1049,7 @@ function onPos(p){
   if(!live)return;const c=p.coords;live.accu=Math.round(c.accuracy);live.gps='on';
   if(live.paused){live.last=null;return}
   if(c.accuracy>50)return;
+  if(!live.lock){if(c.accuracy<=LOCK||Date.now()-live.t0>90000)live.lock=true;else return}
   // Smooth the fixes (a simple Kalman filter): each new fix pulls the position by how trustworthy
   // it is, so a wobbly fix near buildings moves the route a little instead of jumping it into a house.
   const t=p.timestamp||Date.now(),va=Math.max(c.accuracy,3)**2;let k=live.kf;
@@ -1048,8 +1065,8 @@ function onPos(p){
   if(Date.now()-(live.sv||0)>4000){live.sv=Date.now();saveLive()}
 }
 function onErr(e){if(!live)return;if(e.code===1||(e.code===2&&live.gps!=='on'))live.gps='off'}
-function startLive(t){if(live)return;tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
-function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack()}
+function startLive(t){if(live)return;stopPre();tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
+function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack();preGps()}
 function finishSheet(){
   if(!live.paused){live.acc=elapsed();live.paused=true;live.last=null;saveLive()}
   renderTrack();const t=live.type,sec=elapsed()/1000;
@@ -1116,7 +1133,7 @@ function startRout(id,ch){const r=ROUT.find(x=>x.id===id);play({name:r.n,kind:'s
 
 /* ---------- routing ---------- */
 const VIEWS=['today','track','workouts','stretch','friends','progress'];
-function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v});document.querySelectorAll('nav.tabs a').forEach(a=>a.toggleAttribute('aria-current',false));const a=document.querySelector(`nav.tabs a[data-tab="${v}"]`);a&&a.setAttribute('aria-current','page');window.scrollTo(0,0)}
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';VIEWS.forEach(x=>{$('#v-'+x).hidden=x!==v});document.querySelectorAll('nav.tabs a').forEach(a=>a.toggleAttribute('aria-current',false));const a=document.querySelector(`nav.tabs a[data-tab="${v}"]`);a&&a.setAttribute('aria-current','page');window.scrollTo(0,0);if(v==='track')preGps();else stopPre()}
 function nav(v){if(location.hash.slice(1)===v)route();else location.hash=v}
 
 /* ---------- events ---------- */

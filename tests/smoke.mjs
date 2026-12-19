@@ -130,6 +130,36 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await ctx.close();
 }
 
+// 3c. Before a ride: the Track tab warms up GPS and says when it's precise.
+{
+  const { ctx, page } = await newPage(false);
+  await ctx.setGeolocation({ latitude: -1.2921, longitude: 36.8219, accuracy: 40 });
+  await page.goto(base + '#track'); await page.waitForTimeout(1500);
+  const rough = await page.textContent('#gps span');
+  await ctx.setGeolocation({ latitude: -1.2921, longitude: 36.8219, accuracy: 6 }); await page.waitForTimeout(1500);
+  const good = await page.textContent('#gps span'), green = await page.getAttribute('#gps', 'class');
+  if (/Finding precise GPS/.test(rough) && /GPS ready/.test(good) && /\bon\b/.test(green)) ok('GPS ready signal before a ride'); else fail(`GPS warm-up messages: "${rough}" then "${good}" (${green})`);
+  await ctx.close();
+}
+
+// 3d. Rough first fixes (40 m) are left out of the route and distance until GPS is precise.
+{
+  const { ctx, page } = await newPage(true);
+  await page.goto(base + '#track'); await page.waitForTimeout(300);
+  await page.click('[data-a=start]'); await page.waitForTimeout(800);
+  const msg = await page.evaluate(() => { const m = 1 / 111320, t0 = Date.now();
+    for (let i = 0; i < 20; i++) window.__emit(-1.2921, 36.8219 + i * 5 * m, 40, t0 + i * 1000);
+    return document.querySelector('#gps span').textContent; });
+  await page.waitForTimeout(400);
+  const d0 = parseFloat(await page.textContent('#lDist'));
+  await page.evaluate(() => { const m = 1 / 111320, t0 = Date.now() + 20000;
+    for (let i = 0; i <= 40; i++) window.__emit(-1.2921, 36.8219 + (100 + i * 5) * m, 6, t0 + i * 1000); });
+  await page.waitForTimeout(400);
+  const d1 = parseFloat(await page.textContent('#lDist'));
+  if (d0 === 0 && d1 >= 0.15 && d1 <= 0.25) ok(`rough start fixes skipped, then ${d1} km counted`); else fail(`start lock: ${d0} km during rough fixes, then ${d1} km (expected ~0.2)`);
+  await ctx.close();
+}
+
 // 3b. Without a Firebase config, Friends explains it isn't switched on and nothing breaks.
 {
   const { ctx, page } = await newPage(false);
