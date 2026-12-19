@@ -180,6 +180,10 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
 .row.tap{cursor:pointer}
 .row.tap:hover b{text-decoration:underline}
 .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:800 16px Archivo,sans-serif;color:#fff;flex:none;background:var(--wo)}
+.search{margin-bottom:6px}
+.elev{margin:4px 0 2px}.elev svg{display:block;width:100%;height:110px;border-radius:10px;background:var(--bg)}
+.elx{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute);margin-top:4px}
+#people .frow:last-child{border-bottom:0}
 .frow{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .frow:last-child{border-bottom:0}
 .frow>div{flex:1 1 140px}
@@ -252,7 +256,8 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
         </div>
         <div class="map" id="liveMap" hidden style="margin-top:14px"></div>
         <div class="ctrl" id="ctrl"></div>
-        <p class="note" id="trackNote">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed and time.</p>
+        <label class="chk" style="margin-top:12px"><input type="checkbox" id="apOn"> Auto-pause when I stop</label>
+        <p class="note" id="trackNote">Keep this page open with the screen on: phone browsers stop GPS when the screen locks. Calories are estimates from your weight, speed, time and the hills you climb.</p>
       </div>
       <div class="card">
         <h2>Add a past session</h2>
@@ -369,7 +374,7 @@ nav.tabs svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-wid
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DAY=864e5;
-const DEF={kind:'profile',id:'profile',kg:75,cm:175,unit:'km',goal:60,rest:20,voice:true};
+const DEF={kind:'profile',id:'profile',kg:75,cm:175,unit:'km',goal:60,rest:20,voice:true,ap:true};
 const TYPES={ride:{n:'Ride',c:'var(--ride)'},run:{n:'Run',c:'var(--run)'},walk:{n:'Walk',c:'var(--walk)'},wo:{n:'Workout',c:'var(--wo)'},st:{n:'Stretch',c:'var(--st)'}};
 const LS='rideRise.items.v1',LL='rideRise.live.v1';
 const LV=[{n:'Beginner',m:1,r:1,met:4.5},{n:'Intermediate',m:1.25,r:2,met:6},{n:'Advanced',m:1.5,r:3,met:8}];
@@ -597,7 +602,7 @@ function cloudPut(o){
 // What friends see: the summary, and the route with its first and last 200 m removed.
 async function shareFeed(c){
   if(!user)return;const uid=user.uid,f={id:c.id,kind:c.kind,start:c.start,dur:c.dur||0,kcal:c.kcal||0};
-  ['type','name','km','note'].forEach(k=>{if(c[k]!=null&&c[k]!=='')f[k]=c[k]});
+  ['type','name','km','note','up'].forEach(k=>{if(c[k]!=null&&c[k]!=='')f[k]=c[k]});
   if(c.rt){try{const r=await getRoute(c.id);if(r&&r.p){const s=trimRoute(decPoly(r.p));if(s.length>1)f.route=encPoly(s)}}catch(e){}}
   if(user&&user.uid===uid)FB.setDoc(fdoc('users',uid,'feed',c.id),f).catch(()=>{});
 }
@@ -638,7 +643,7 @@ function initCloud(){
     fb={app,auth,fs};FB.onAuthStateChanged(auth,onUser);render();
   }catch(e){console.warn('Cloud sync unavailable',e);fb=null}
 }
-function stopCloud(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];Object.values(fUnsub).forEach(f=>{try{f()}catch(e){}});fUnsub={};fFeed={};fProf={};frs=[];me=undefined;serverIds=null;adoptQ=null}
+function stopCloud(){unsubs.forEach(f=>{try{f()}catch(e){}});unsubs=[];Object.values(fUnsub).forEach(f=>{try{f()}catch(e){}});fUnsub={};fFeed={};fProf={};frs=[];me=undefined;people=null;peopleErr='';serverIds=null;adoptQ=null}
 function onUser(u){
   stopCloud();user=u||null;fKey='';
   if(!u){render();return}
@@ -655,7 +660,10 @@ function onUser(u){
     items.forEach((o,id)=>{if(o._p&&!m.has(id))m.set(id,o)});
     items=m;saveLocal();render();
   },e=>console.warn('items',e)));
-  unsubs.push(FB.onSnapshot(fdoc('profiles',uid),s=>{me=s.exists()?s.data():false;render()},()=>{}));
+  unsubs.push(FB.onSnapshot(fdoc('profiles',uid),s=>{me=s.exists()?s.data():false;
+    // Profiles made before "Find people" existed: list them, as new accounts are. They can switch it off.
+    if(me&&me.listed===undefined)FB.setDoc(fdoc('profiles',uid),{listed:true},{merge:true}).catch(()=>{});
+    render()},()=>{}));
   unsubs.push(FB.onSnapshot(FB.query(fcol('friendships'),FB.where('users','array-contains',uid)),{includeMetadataChanges:true},s=>{frs=s.docs.map(d=>({id:d.id,...d.data(),_pw:d.metadata.hasPendingWrites}));syncFriends();render()},e=>console.warn('friends',e)));
   render();
 }
@@ -685,7 +693,7 @@ const authText=e=>AUTHMSG[e&&e.code]||(e&&e.message==='taken'?'That username is 
 const UNRE=/^[a-z0-9_]{3,20}$/;
 async function createProfile(name,un){
   const uid=user.uid;
-  await FB.runTransaction(fb.fs,async t=>{const r=fdoc('usernames',un),s=await t.get(r);if(s.exists()&&s.data().uid!==uid)throw new Error('taken');if(!s.exists())t.set(r,{uid});t.set(fdoc('profiles',uid),{name,username:un,chDone:((items.get('challenge')||{}).done||[]).length,created:Date.now()})});
+  await FB.runTransaction(fb.fs,async t=>{const r=fdoc('usernames',un),s=await t.get(r);if(s.exists()&&s.data().uid!==uid)throw new Error('taken');if(!s.exists())t.set(r,{uid});t.set(fdoc('profiles',uid),{name,username:un,chDone:((items.get('challenge')||{}).done||[]).length,created:Date.now(),listed:true})});
 }
 
 /* ---------- helpers ---------- */
@@ -739,6 +747,7 @@ async function wake(){try{if(navigator.wakeLock&&!wl)wl=await navigator.wakeLock
 function unwake(){if(live||pl)return;try{wl&&wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();stopPre();return}
+  if(!NATIVE&&live&&live.mv)live.mv.t=Date.now();
   preGps();
   if(live||pl){wl=null;wake()}
   if(!NATIVE&&live&&!live.paused&&hiddenAt&&Date.now()-hiddenAt>60000)sheet(`<h2>GPS paused while the screen was off</h2><p style="margin:0">Chrome stops location when the phone locks, so the ${hms((Date.now()-hiddenAt)/1000)} the screen was off is counted as a straight line between the two points. You can correct the distance when you finish.</p><p class="mute" style="margin:0">To record with the phone in your pocket, use the Android app: Progress → Get the Android app.</p><div class="acts"><button class="btn" data-a="sheet-close">OK</button></div>`);
@@ -777,7 +786,7 @@ function renderTrack(){
   if(!live)c.innerHTML=`<button class="btn big" style="background:${col};color:#fff" data-a="start">Start ${TYPES[t].n.toLowerCase()}</button>`;
   else if(live.paused)c.innerHTML=`<button class="btn big" style="background:${col};color:#fff" data-a="resume">Resume</button><button class="btn big ghost" data-a="finish">Finish</button>`;
   else c.innerHTML=`<button class="btn big ghost" data-a="pause">Pause</button><button class="btn big" style="background:${col};color:#fff" data-a="finish">Finish</button>`;
-  tickLive();manualK();
+  $('#apOn').checked=apOn();tickLive();manualK();
 }
 function tickLive(){
   updateLiveMap();
@@ -785,7 +794,7 @@ function tickLive(){
   setNum('#lTime',hms(sec));setNum('#lDist',fd(km));
   setNum('#lSpd',sec>20&&km>0?toU(km/(sec/3600)).toFixed(1):'0.0');
   setNum('#lKcal',String(kcalAct(t,km,sec)));
-  setNum('#lState',!live?'Ready to '+TYPES[t].n.toLowerCase():live.paused?'Paused':TYPES[t].n+' in progress');
+  setNum('#lState',!live?'Ready to '+TYPES[t].n.toLowerCase():live.paused?'Paused':live.auto?'Auto-paused. Move to carry on':TYPES[t].n+' in progress');
   const g=$('#gps'),ready=pre&&pre.accu!=null&&pre.accu<=GOOD,st=!live?(!pre?'':ready?'on':'wait'):live.gps;g.className='gps '+st;
   const msg=!live?(!pre?'GPS starts when you press Start.':pre.accu==null?'Finding GPS…':ready?'GPS ready, accurate to about '+pre.accu+' m':'Finding precise GPS… now about '+pre.accu+' m. Best to wait for green.')
     :st==='on'&&!live.lock?'Finding precise GPS… now about '+live.accu+' m. Your route starts once it’s precise.'
@@ -880,6 +889,54 @@ function updateLiveMap(){
   try{if(!mm.m.getBounds().pad(-0.15).contains(last))mm.m.panTo(last)}catch(e){}
 }
 
+/* ---------- hills ---------- */
+// Heights along a route. First choice is a world height map (Copernicus 90 m data through the free
+// Open-Meteo service, no key or account): it is steadier than phone GPS height, which can wander by 10 m
+// or more. With no internet, the phone's own GPS height is used instead, smoothed.
+const cumKm=pts=>{const c=[0];for(let i=1;i<pts.length;i++)c.push(c[i-1]+hav(ll(pts[i-1]),ll(pts[i])));return c};
+async function demHeights(pts){
+  const c=cumKm(pts),step=Math.max(.04,c[c.length-1]/299),S=[];let next=0;
+  for(let i=0;i<pts.length;i++)if(c[i]>=next||i===pts.length-1){S.push(i);next=c[i]+step}
+  const e=[];
+  for(let j=0;j<S.length;j+=100){const g=S.slice(j,j+100),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),8000);
+    try{const r=await fetch('https://api.open-meteo.com/v1/elevation?latitude='+g.map(i=>(+pts[i][0]).toFixed(5)).join(',')+'&longitude='+g.map(i=>(+pts[i][1]).toFixed(5)).join(','),{signal:ctl.signal});
+      if(!r.ok)throw new Error('elevation '+r.status);const d=await r.json();if(!Array.isArray(d.elevation)||d.elevation.length!==g.length)throw new Error('elevation data');e.push(...d.elevation.map(Number))}
+    finally{clearTimeout(tm)}}
+  if(e.some(v=>!isFinite(v)))throw new Error('elevation data');
+  return{d:S.map(i=>c[i]),e};
+}
+function gpsHeights(pts){
+  if(pts.length<10||pts.filter(p=>p[3]!=null).length<pts.length*.8)return null;
+  let last=pts.find(p=>p[3]!=null)[3];const a=pts.map(p=>last=p[3]!=null?p[3]:last),c=cumKm(pts);
+  const e=a.map((v,i)=>{let t=0,n=0;for(let k=Math.max(0,i-4);k<=Math.min(a.length-1,i+4);k++){t+=a[k];n++}return t/n});
+  const S=[],step=Math.max(.04,c[c.length-1]/299);let next=0;for(let i=0;i<pts.length;i++)if(c[i]>=next||i===pts.length-1){S.push(i);next=c[i]+step}
+  return{d:S.map(i=>c[i]),e:S.map(i=>e[i])};
+}
+// Total up and down, ignoring wobbles smaller than th metres.
+function climbOf(e,th){let up=0,dn=0,ref=e[0];for(const v of e){if(v-ref>=th){up+=v-ref;ref=v}else if(ref-v>=th){dn+=ref-v;ref=v}}return{up:Math.round(up),dn:Math.round(dn)}}
+// Lifting yourself (and about 12 kg of bike) up a hill, at the body's usual 25% efficiency.
+const climbKcal=(type,up)=>Math.round((P().kg+(type==='ride'?12:0))*9.81*(up||0)/0.25/4184);
+const hillsBusy={},hillsTried={};
+async function addHills(o,pts){
+  if(!o||o.kind!=='act'||!pts||pts.length<2||hillsBusy[o.id])return null;hillsBusy[o.id]=1;hillsTried[o.id]=1;
+  try{
+    let h=null,src='dem';try{h=await demHeights(pts)}catch(e){h=null}
+    if(!h){h=gpsHeights(pts);src='gps'}
+    if(!h||!items.has(o.id))return null;
+    const e=h.e.map((v,i,a)=>(a[Math.max(0,i-1)]+v+a[Math.min(a.length-1,i+1)])/3),cl=climbOf(e,src==='dem'?2:5);
+    const r=await getRoute(o.id);if(r&&r.p){r.ed=encTimes(h.d.map(x=>Math.round(x*1000)));r.ee=encTimes(e.map(v=>Math.round(v)));r.es=src;await saveRoute(o.id,r)}
+    const cur=items.get(o.id);if(!cur)return null;const kc=climbKcal(cur.type,cl.up);
+    const n={...cur,up:cl.up,dn:cl.dn,kc,es:src,kcal:Math.max(0,(cur.kcal||0)-(cur.kc||0))+kc};put(n);return n;
+  }finally{delete hillsBusy[o.id]}
+}
+function elevSvg(d,e,col){
+  const W=600,H=120,mx=d[d.length-1]||1,lo=Math.min(...e),hi=Math.max(...e),rg=Math.max(12,hi-lo),x=v=>(v/mx*W).toFixed(1),y=v=>(H-6-(v-lo)/rg*(H-20)).toFixed(1);
+  const line=d.map((v,i)=>(i?'L':'M')+x(v)+','+y(e[i])).join('');
+  return`<div class="elev"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Height along the route, from ${Math.round(lo)} to ${Math.round(hi)} metres"><path d="${line}L${W},${H}L0,${H}Z" fill="${col}" fill-opacity=".16"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><div class="elx"><span>Highest ${Math.round(hi)} m, lowest ${Math.round(lo)} m above sea level</span><span>${fd(mx)} ${du()}</span></div></div>`;
+}
+// Height for each GPS point (for the GPX file), read off the height profile by distance.
+function heightsAt(pts,prof){const c=cumKm(pts);let j=0;return c.map(v=>{while(j<prof.d.length-2&&prof.d[j+1]<v)j++;const a=prof.d[j],b=prof.d[j+1]??a,f=b>a?Math.min(1,Math.max(0,(v-a)/(b-a))):0;return Math.round((prof.e[j]+((prof.e[j+1]??prof.e[j])-prof.e[j])*f)*10)/10})}
+
 /* ---------- activity detail ---------- */
 let actView=null;
 function splitsOf(pts,times,unit){
@@ -894,8 +951,9 @@ async function openAct(o,who){
   const isAct=o.kind==='act',sec=o.dur||0,km=o.km||0,ride=o.type==='ride';
   const st=[];
   if(isAct&&km)st.push([fd(km)+' '+du(),'distance']);
-  st.push([hms(sec),'time']);
+  st.push([hms(sec),o.el?'moving time':'time']);
   if(isAct&&km&&sec){if(ride)st.push([toU(km/(sec/3600)).toFixed(1),'avg '+(isMi()?'mph':'km/h')]);else st.push([pace(sec/toU(km)),'min per '+du()])}
+  if(isAct&&o.up!=null)st.push([o.up+' m','climbed']);
   st.push([String(o.kcal||0),'kcal']);
   sheet(`<h2>${esc(titleOf(o))}</h2><p class="mute" style="margin:-8px 0 0">${who?esc(who)+'. ':''}${esc(when(o.start))}${o.note?'. '+esc(o.note):''}</p>
     <div class="stats">${st.map(x=>`<div><span class="num">${x[0]}</span><small>${x[1]}</small></div>`).join('')}</div>
@@ -903,23 +961,32 @@ async function openAct(o,who){
     <div id="actExtra"></div>
     <div class="acts">${who?'':`${isAct&&!NATIVE?'<button class="btn ghost" data-a="gpx" id="gpxBtn" hidden>Export GPX</button>':''}<button class="btn ghost" data-a="del" data-id="${esc(o.id)}">Delete</button>`}<button class="btn" data-a="sheet-close">Close</button></div>`);
   if(!isAct)return;
-  let pts=null,times=null,acc=null;
+  let pts=null,times=null,acc=null,prof=null,alts=null;
   if(who){if(o.route)pts=decPoly(o.route)}
-  else if(o.rt){const r=await getRoute(o.id);if(r){pts=decPoly(r.p);times=r.t?decTimes(r.t):null;acc=r.acc}}
+  else if(o.rt){const r=await getRoute(o.id);if(r){pts=decPoly(r.p);times=r.t?decTimes(r.t):null;acc=r.acc;
+    if(r.ed&&r.ee){const d=decTimes(r.ed).map(v=>v/1000),e=decTimes(r.ee);if(d.length===e.length&&d.length>1)prof={d,e}}
+    if(r.a){const a=decTimes(r.a);if(a.length===pts.length)alts=a}}}
   if(!actView||actView.o!==o)return;
   const mapEl=$('#actMap');if(!mapEl)return;
   if(!pts||pts.length<2){mapEl.outerHTML=`<p class="mute" style="margin:0">${who?'No route shared for this session (short sessions hide the whole route).':o.rt?'The route isn’t on this device yet. Connect to the internet to load it.':'No GPS route was recorded for this session.'}</p>`;return}
-  actView.pts=pts;actView.times=times;
+  actView.pts=pts;actView.times=times;actView.prof=prof;
   drawMap('actMap',pts,{hidden:!!who,caption:who?'Start and finish hidden':''});
   let x='';
+  if(prof)x+=elevSvg(prof.d,prof.e,TYPES[o.type].c);
+  if(o.up!=null)x+=`<p class="mute" style="margin:0">${o.up} m up and ${o.dn||0} m down${o.kc?`. Climbing added ${o.kc} kcal`:''}. Heights from ${o.es==='gps'?'your phone’s GPS (rougher, used when offline)':'a world height map'}.</p>`;
+  else if(!who&&!hillsTried[o.id])x+='<p class="mute" style="margin:0" id="hillMsg">Checking the hills on this route…</p>';
+  if(o.el)x+=`<p class="mute" style="margin:0">Moving time ${hms(sec)}. Total time with stops ${hms(o.el)}.</p>`;
   if(!who)x+=`<p class="mute" style="margin:0">${pts.length} GPS points recorded${acc?`, average accuracy ±${acc} m`:''}.</p>`;
   if(times&&times.length===pts.length){const unit=isMi()?1.609344:1,sp=splitsOf(pts,times,unit);
     if(sp.length)x+=`<div class="scroll"><table class="split"><thead><tr><th>${isMi()?'Mile':'Km'}</th><th>Time</th><th>${ride?(isMi()?'mph':'km/h'):'Pace'}</th></tr></thead><tbody>${sp.map((t,i)=>`<tr><td>${i+1}</td><td>${hms(t)}</td><td>${ride?(toU(unit)/(t/3600)).toFixed(1):pace(t)}</td></tr>`).join('')}</tbody></table></div>`}
   $('#actExtra').innerHTML=x;const g=$('#gpxBtn');if(g)g.hidden=false;
+  // Older sessions, or ones saved offline: look up the hills now and add the climbing calories.
+  if(!who&&(o.up==null||o.es==='gps')&&!hillsTried[o.id]){const n=await addHills(o,alts?pts.map((p,i)=>[p[0],p[1],0,alts[i]]):pts);
+    if(actView&&actView.o&&actView.o.id===o.id&&!$('#sheet').hidden){if(n)openAct(n);else{const m=$('#hillMsg');if(m)m.remove()}}}
 }
-function gpxText(o,pts,times){
+function gpxText(o,pts,times,prof){
   const kind=o.type==='ride'?'cycling':o.type==='run'?'running':'walking';
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ride and Rise" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(titleOf(o))}</name><type>${kind}</type><trkseg>\n${pts.map((p,i)=>`<trkpt lat="${p[0]}" lon="${p[1]}">${times?`<time>${new Date(o.start+times[i]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n')}\n</trkseg></trk>\n</gpx>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ride and Rise" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(titleOf(o))}</name><type>${kind}</type><trkseg>\n${(H=>pts.map((p,i)=>`<trkpt lat="${p[0]}" lon="${p[1]}">${H?`<ele>${H[i]}</ele>`:''}${times?`<time>${new Date(o.start+times[i]*1000).toISOString()}</time>`:''}</trkpt>`).join('\n'))(prof?heightsAt(pts,prof):null)}\n</trkseg></trk>\n</gpx>\n`;
 }
 function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 
@@ -951,6 +1018,7 @@ function renderFriends(){
     else body.innerHTML=`<div class="grid2" style="margin-top:0">
       <div class="card" id="meCard"></div>
       <div class="card"><h2>Add a friend</h2><form class="form" id="addF" style="grid-template-columns:minmax(0,1fr) auto"><label>Their username<input id="fUser" maxlength="21" autocapitalize="none" autocomplete="off" placeholder="username"></label><button class="btn" type="submit">Send request</button></form><p class="err" id="fErr" hidden style="margin-top:8px"></p><div id="reqs"></div></div>
+      <div class="card span2"><h2>Find people</h2><p class="mute" style="margin:0 0 10px">Everyone on Ride &amp; Rise who chose to be listed. Tap Add to send a friend request.</p><label class="search"><input id="pq" type="search" maxlength="40" autocapitalize="none" autocomplete="off" placeholder="Search by name or username" aria-label="Search people"></label><div id="people"><p class="mute" style="margin:0">Loading…</p></div></div>
       <div class="card span2"><h2>This week</h2><div class="lb" id="board"></div></div>
       <div class="card span2"><h2>Friends’ activity</h2><div id="ffeed"></div></div>
       <div class="card span2"><h2>Your friends</h2><div id="flist"></div></div></div>`;
@@ -958,7 +1026,7 @@ function renderFriends(){
   if(key==='auth-in'||key==='auth-up'||key==='setup'){const e=$('#aErr');if(e){e.hidden=!authErr;e.textContent=authErr}const g=$('#aGo');if(g)g.disabled=authBusy}
   if(key!=='main')return;
   const uid=user.uid,other=f=>f.users.find(x=>x!==uid),nm=id=>(fProf[id]&&fProf[id].name)||'…',un=id=>(fProf[id]&&fProf[id].username)||'';
-  $('#meCard').innerHTML=`<div class="frow" style="border:0;padding-top:0"><span class="av" style="background:${avc(me.username)}">${initial(me.name)}</span><div><h2 style="margin:0">${esc(me.name)}</h2><small class="mute">@${esc(me.username)}. ${esc(user.email||'')}</small></div></div><p style="margin:6px 0 12px">Friends add you with your username <b>@${esc(me.username)}</b>.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" data-a="copy-un">Copy username</button><button class="btn ghost" data-a="signout">Sign out</button></div>`;
+  $('#meCard').innerHTML=`<div class="frow" style="border:0;padding-top:0"><span class="av" style="background:${avc(me.username)}">${initial(me.name)}</span><div><h2 style="margin:0">${esc(me.name)}</h2><small class="mute">@${esc(me.username)}. ${esc(user.email||'')}</small></div></div><p style="margin:6px 0 12px">Friends add you with your username <b>@${esc(me.username)}</b>.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" data-a="copy-un">Copy username</button><button class="btn ghost" data-a="signout">Sign out</button></div><label class="chk" style="margin-top:14px"><input type="checkbox" id="listMe" ${me.listed===false?'':'checked'}> Show me in Find people</label><small class="mute" style="display:block">Others see only your name and username there. Your sessions stay for friends only.</small>`;
   const inc=frs.filter(f=>f.status==='pending'&&f.to===uid),out=frs.filter(f=>f.status==='pending'&&f.from===uid),acc=frs.filter(f=>f.status==='accepted');
   $('#reqs').innerHTML=(inc.length?`<h3 style="margin:16px 0 4px">Requests for you</h3>`+inc.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}</small></div><button class="btn" data-a="fr-accept" data-id="${esc(f.id)}">Accept</button><button class="btn ghost" data-a="fr-del" data-id="${esc(f.id)}" data-m="Request declined">Decline</button></div>`}).join(''):'')+
     (out.length?`<h3 style="margin:16px 0 4px">Sent</h3>`+out.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}. Waiting for them to accept</small></div><button class="btn ghost" data-a="fr-del" data-id="${esc(f.id)}" data-m="Request cancelled">Cancel</button></div>`}).join(''):'');
@@ -966,9 +1034,32 @@ function renderFriends(){
   const mx=Math.max(1,...rows.map(r=>r.s.kcal));
   $('#board').innerHTML=(acc.length?'':'<p class="mute" style="margin:0">Add a friend to compare weeks. Here’s yours so far.</p>')+rows.map(r=>`<div class="l ${r.me?'me':''}"><span class="av" style="background:${avc(r.u)}">${initial(r.name)}</span><div><b>${esc(r.name)}</b><small class="mute" style="display:block">${r.s.n} session${r.s.n===1?'':'s'}, ${fd(r.s.ride)} ${du()} ridden, ${mins(r.s.dur)}${r.ch?`, challenge day ${r.ch}`:''}</small></div><span class="num" style="font-size:20px;white-space:nowrap">${r.s.kcal.toLocaleString()} kcal</span><div class="bar"><i style="width:${r.s.kcal/mx*100}%"></i></div></div>`).join('');
   const feed=[];acc.forEach(f=>{const o=other(f);(fFeed[o]||[]).forEach(a=>feed.push({a,o}))});feed.sort((x,y)=>y.a.start-x.a.start);
-  $('#ffeed').innerHTML=feed.length?feed.slice(0,30).map(({a,o})=>{const bits=[];if(a.km)bits.push(fd(a.km)+' '+du());bits.push(mins(a.dur||0));
+  $('#ffeed').innerHTML=feed.length?feed.slice(0,30).map(({a,o})=>{const bits=[];if(a.km)bits.push(fd(a.km)+' '+du());if(a.up)bits.push(a.up+' m climb');bits.push(mins(a.dur||0));
     return`<div class="row tap" data-a="fact" data-u="${esc(o)}" data-id="${esc(a.id)}" style="grid-template-columns:38px minmax(0,1fr) auto"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}: ${esc(a.kind==='act'?(TYPES[a.type]||TYPES.ride).n:a.name||TYPES[a.kind].n)}</b><small><span>${esc(when(a.start))}</span>${a.route?'<span>Route map</span>':''}</small></div><div class="fig"><span>${bits.join(', ')}</span><span class="mute">${a.kcal||0} kcal</span></div></div>`}).join(''):`<p class="mute" style="margin:0">${acc.length?'No sessions from your friends in the last 4 weeks yet.':'When friends accept your request, their sessions appear here.'}</p>`;
   $('#flist').innerHTML=acc.length?acc.map(f=>{const o=other(f);return`<div class="frow"><span class="av" style="background:${avc(un(o))}">${initial(nm(o))}</span><div><b>${esc(nm(o))}</b><small class="mute">@${esc(un(o))}. Friends since ${new Date(f.updated||f.created||Date.now()).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})}</small></div><button class="btn ghost" data-a="fr-remove" data-id="${esc(f.id)}" data-n="${esc(nm(o))}">Remove</button></div>`}).join(''):'<p class="mute" style="margin:0">No friends yet. Share your username, or add theirs above.</p>';
+  if(!people&&!peopleBusy)loadPeople();else renderPeople();
+}
+/* Find people: profiles that chose to be listed. Loaded once per visit (a few hundred reads at most). */
+let people=null,peopleBusy=false,peopleErr='';
+async function loadPeople(){
+  if(!user||!fb||peopleBusy)return;peopleBusy=true;peopleErr='';
+  try{const s=await FB.getDocs(FB.query(fcol('profiles'),FB.where('listed','==',true),FB.limit(300)));
+    people=s.docs.map(d=>({uid:d.id,name:String(d.data().name||''),username:String(d.data().username||''),created:d.data().created||0})).filter(p=>p.username)}
+  catch(e){people=null;peopleErr=navigator.onLine===false?'You’re offline. Connect to see who’s on the app.':'Couldn’t load people. Try again.'}
+  peopleBusy=false;renderPeople();
+}
+function renderPeople(){
+  const el=$('#people');if(!el||!user)return;
+  if(peopleErr){el.innerHTML=`<p class="mute" style="margin:0">${esc(peopleErr)} <button class="linkbtn" data-a="pp-reload">Try again</button></p>`;return}
+  if(!people){el.innerHTML='<p class="mute" style="margin:0">Loading…</p>';return}
+  const uid=user.uid,q=(($('#pq')||{}).value||'').trim().toLowerCase().replace(/^@/,'');
+  const st=p=>{const f=frs.find(x=>x.users.includes(p.uid));return!f?'none':f.status==='accepted'?'friend':f.to===uid?'in':'out'};
+  const list=people.filter(p=>p.uid!==uid&&(!q||p.name.toLowerCase().includes(q)||p.username.includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  if(!list.length){el.innerHTML=`<p class="mute" style="margin:0">${q?'No one matches “'+esc(q)+'”.':'No one else is listed yet. Share the app with friends who ride.'}</p>`;return}
+  el.innerHTML=list.slice(0,40).map(p=>{const s=st(p);
+    const btn=s==='friend'?'<span class="mute">Friends</span>':s==='out'?'<span class="mute">Requested</span>':s==='in'?`<button class="btn" data-a="pp-add" data-u="${esc(p.username)}">Accept</button>`:`<button class="btn" data-a="pp-add" data-u="${esc(p.username)}">Add</button>`;
+    return`<div class="frow"><span class="av" style="background:${avc(p.username)}">${initial(p.name)}</span><div><b>${esc(p.name)}</b><small class="mute">@${esc(p.username)}</small></div>${btn}</div>`}).join('')+
+    (list.length>40?`<p class="mute" style="margin:8px 0 0">Showing 40 of ${list.length}. Type a name to narrow it down.</p>`:'');
 }
 async function authSubmit(){
   if(authBusy||!fb)return;const up=authMode==='up',email=$('#aEmail').value.trim(),pw=$('#aPass').value;
@@ -987,24 +1078,51 @@ async function setupSubmit(){
   try{await createProfile(name,un)}catch(e){authErr=authText(e)}
   authBusy=false;renderFriends();
 }
-async function addFriend(){
-  const e=$('#fErr'),show=t=>{e.hidden=!t;e.textContent=t||''};
-  const un=$('#fUser').value.trim().toLowerCase().replace(/^@/,'');if(!UNRE.test(un))return show('Usernames are 3 to 20 letters, numbers or underscores.');
+async function addFriend(un,show){
+  const fromBox=un==null;if(fromBox){const e=$('#fErr');show=t=>{e.hidden=!t;e.textContent=t||''};un=$('#fUser').value}
+  un=String(un).trim().toLowerCase().replace(/^@/,'');const clr=()=>{if(fromBox)$('#fUser').value=''};if(!UNRE.test(un))return show('Usernames are 3 to 20 letters, numbers or underscores.');
   if(me&&un===me.username)return show('That’s your own username.');
   try{
     const s=await FB.getDoc(fdoc('usernames',un));if(!s.exists())return show('No one has the username @'+un+'.');
     const fid=s.data().uid,uid=user.uid,pid=uid<fid?uid+'_'+fid:fid+'_'+uid,ex=frs.find(f=>f.id===pid);
     if(ex&&ex.status==='accepted')return show('You’re already friends.');
-    if(ex&&ex.to===uid){await FB.updateDoc(fdoc('friendships',pid),{status:'accepted',updated:Date.now()});show('');$('#fUser').value='';return toast('You’re now friends')}
+    if(ex&&ex.to===uid){await FB.updateDoc(fdoc('friendships',pid),{status:'accepted',updated:Date.now()});show('');clr();return toast('You’re now friends')}
     if(ex)return show('Request already sent. Waiting for them to accept.');
     await FB.setDoc(fdoc('friendships',pid),{users:[uid,fid],from:uid,to:fid,status:'pending',created:Date.now(),updated:Date.now()});
-    show('');$('#fUser').value='';toast('Friend request sent to @'+un);
+    show('');clr();toast('Friend request sent to @'+un);
   }catch(err){show(navigator.onLine===false?'You’re offline. Connect to send a request.':'Couldn’t send the request. Try again.')}
 }
 
 /* ---------- live tracking ---------- */
 function saveLive(){try{live?localStorage.setItem(LL,JSON.stringify(live)):localStorage.removeItem(LL)}catch(e){}}
-const elapsed=()=>live?live.acc+(live.paused?0:Date.now()-live.rs):0;
+// Moving time. While auto-paused the clock is held at the moment the stop began.
+const elapsed=()=>!live?0:live.paused?live.acc:live.acc+(live.auto?Math.max(0,live.auto-live.rs):Date.now()-live.rs);
+/* Auto-pause: when you stay within a few metres for a few seconds (a junction, traffic, a drink), the
+   timer stops and goes back to when you stopped, and the GPS wobble while standing isn't counted as
+   distance. It carries on by itself once you move again. */
+const AP={ride:{r:.010,t:8000},run:{r:.008,t:10000},walk:{r:.007,t:12000}};
+const apOn=()=>P().ap!==false;
+function hold(){if(live&&!live.paused){live.acc=elapsed();live.paused=true;live.auto=0;live.last=null;live.mv=null;saveLive()}}
+function unhold(){live.rs=Date.now();live.paused=false;live.auto=0;live.mv=null;live.last=null;saveLive()}
+function autoStop(){
+  const m=live.mv;if(!m||live.auto||live.paused)return;
+  live.auto=Math.min(Date.now(),Math.max(m.t,live.rs));
+  live.km=m.km;if(live.pts&&live.pts.length>m.n)live.pts.length=m.n;live.last={lat:m.lat,lon:m.lon,t:m.t};
+  beep(440,.2);speak('Auto paused');saveLive();renderTrack();
+}
+function autoGo(ms){
+  const now=Date.now();live.acc=elapsed();live.rs=now-Math.max(0,Math.min(ms||0,8000,now-live.auto));live.auto=0;
+  beep(660);speak('Resumed');saveLive();renderTrack();
+}
+// Runs every quarter second: notices a stop even when the phone sends no new position while still.
+function autoTick(){
+  if(!live||live.paused||live.auto||!live.mv||!apOn())return;
+  if(!NATIVE&&document.hidden)return;
+  const g=Date.now()-live.mv.t;if(g<AP[live.type].t)return;
+  // The last fix still looked like riding (say, under a bridge with no signal): wait longer before deciding.
+  if(live.spd>1.5&&g<25000)return;
+  autoStop();
+}
 function hav(a,b){const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))}
 // Warm-up: while the Track tab is open, watch GPS (only if location is already allowed) so the
 // phone locks on before the ride starts, and show when it's precise.
@@ -1033,7 +1151,7 @@ async function startNativeGps(){
     const id=await BG.addWatcher({backgroundTitle:'Recording your '+TYPES[live.type].n.toLowerCase(),backgroundMessage:'Ride & Rise is measuring your distance. Tap to open.',requestPermissions:true,stale:false,distanceFilter:5},
       (loc,err)=>{
         if(err){if(live&&err.code==='NOT_AUTHORIZED'){live.gps='off';permSheet()}return}
-        if(loc)onPos({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy==null?20:loc.accuracy},timestamp:loc.time||Date.now()});
+        if(loc)onPos({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy==null?20:loc.accuracy,speed:loc.speed,altitude:loc.altitude,altitudeAccuracy:loc.altitudeAccuracy},timestamp:loc.time||Date.now()});
       });
     if(live)watch={native:id};else BG.removeWatcher({id}).catch(()=>{});
   }catch(e){if(live)live.gps='off'}
@@ -1055,20 +1173,31 @@ function onPos(p){
   const t=p.timestamp||Date.now(),va=Math.max(c.accuracy,3)**2;let k=live.kf;
   if(!live.last||!k||t<=k.t)k=live.kf={lat:c.latitude,lon:c.longitude,v:va,t};
   else{const q={ride:4,run:2.5,walk:1.5}[live.type]||3;k.v+=(t-k.t)/1000*q*q;const g=k.v/(k.v+va);k.lat+=g*(c.latitude-k.lat);k.lon+=g*(c.longitude-k.lon);k.v*=1-g;k.t=t}
-  const pt={lat:k.lat,lon:k.lon,t};
+  const pt={lat:k.lat,lon:k.lon,t};live.spd=c.speed==null?null:c.speed;
+  const A=AP[live.type],m=live.mv;
+  if(m&&apOn()){const far=hav(m,pt)>=A.r;
+    if(live.auto){if(!far)return;autoGo(c.speed>0.5?hav(m,pt)*1e6/c.speed:0)}
+    else if(!far){if(pt.t-m.t>=A.t){autoStop();return}}
+    else if(NATIVE&&pt.t-m.t>=2*A.t){
+      // The Android app sends nothing while you stand still, so a stop shows up afterwards as a long
+      // gap with little distance. Take the stopped part of that gap off the clock.
+      const v=c.speed>0.5?c.speed:Math.max(A.r*1e6/A.t*2,live.km*1e6/Math.max(1,elapsed())),stop=pt.t-m.t-hav(m,pt)*1e6/v;
+      if(stop>=A.t)live.acc-=Math.min(stop,elapsed())}
+  }
   if(live.last){const d=hav(live.last,pt),dt=(pt.t-live.last.t)/1000;if(dt<=0)return;
     if(d/dt*3600>{ride:90,run:30,walk:12}[live.type]){live.last=pt;return}
     if(d<0.004)return;live.km+=d}
   live.last=pt;live.accS=(live.accS||0)+c.accuracy;live.accN=(live.accN||0)+1;
   const P2=live.pts||(live.pts=[]),lp=P2[P2.length-1];
-  if(!lp||hav(ll(lp),pt)>=0.008)P2.push([+pt.lat.toFixed(5),+pt.lon.toFixed(5),Math.max(0,Math.round((pt.t-live.t0)/1000))]);
+  if(!lp||hav(ll(lp),pt)>=0.008){const q=[+pt.lat.toFixed(5),+pt.lon.toFixed(5),Math.max(0,Math.round((pt.t-live.t0)/1000))];if(c.altitude!=null&&isFinite(c.altitude))q.push(Math.round(c.altitude));P2.push(q)}
+  if(!live.mv||hav(live.mv,pt)>=A.r)live.mv={lat:pt.lat,lon:pt.lon,t:pt.t,km:live.km,n:P2.length};
   if(Date.now()-(live.sv||0)>4000){live.sv=Date.now();saveLive()}
 }
 function onErr(e){if(!live)return;if(e.code===1||(e.code===2&&live.gps!=='on'))live.gps='off'}
 function startLive(t){if(live)return;stopPre();tType=t;live={type:t,t0:Date.now(),acc:0,rs:Date.now(),paused:false,km:0,last:null,gps:'wait',accu:0};beep(660);startGps();wake();saveLive();renderTrack()}
 function stopLive(){clearGps();live=null;saveLive();unwake();renderTrack();preGps()}
 function finishSheet(){
-  if(!live.paused){live.acc=elapsed();live.paused=true;live.last=null;saveLive()}
+  hold();
   renderTrack();const t=live.type,sec=elapsed()/1000;
   sheet(`<h2>Save ${TYPES[t].n.toLowerCase()}</h2><div class="form"><label>Distance (${du()})<input type="number" id="fKm" min="0" step="0.01" inputmode="decimal" value="${toU(live.km).toFixed(2)}"></label><label>Time (minutes)<input type="number" id="fMin" min="1" step="1" inputmode="numeric" value="${Math.max(1,Math.round(sec/60))}" data-sec="${Math.round(sec)}"></label><label class="span2" style="grid-column:1/-1">Note<input id="fNote" maxlength="80" placeholder="Optional"></label></div><p style="margin:0"><b class="num" id="fK" style="font-size:24px"></b> <span class="mute">estimated</span></p>${live.gps!=='on'?'<p class="mute" style="margin:0">No GPS distance was recorded, so type the distance from your bike computer, map app or route.</p>':''}<div class="acts"><button class="btn" style="background:${TYPES[t].c};color:#fff" data-a="f-save">Save</button><button class="btn ghost" data-a="f-back">Keep going</button><button class="btn ghost" data-a="f-discard">Discard</button></div>`);
   fK();
@@ -1077,9 +1206,10 @@ function finishSheet(){
 function fSec(){const m=$('#fMin');if(!m)return 0;const v=+m.value||0;return v===+m.defaultValue&&+m.dataset.sec>0?+m.dataset.sec:Math.max(60,Math.round(v*60))}
 function fK(){const e=$('#fK');if(!e||!live)return;e.textContent=kcalAct(live.type,fromU(+$('#fKm').value||0),fSec())+' kcal'}
 function manualK(){$('#mKcal').textContent=kcalAct($('#mType').value,fromU(+$('#mDist').value||0),(+$('#mMin').value||0)*60)+' kcal'}
+function hillsSaved(n){const e=$('#asK');if(!e)return;e.textContent=(n.km?fd(n.km)+' '+du()+', ':'')+n.kcal+' kcal';const h=$('#asH');if(h)h.textContent=n.up?`Including ${n.kc} kcal for ${n.up} m of climbing.`:'A flat route, no climbing.'}
 function afterSave(o){
   const r=o.type==='ride'?ROUT[0]:ROUT[1];
-  sheet(`<h2>${TYPES[o.type].n} saved</h2><p style="margin:0" class="num"><span style="font-size:30px">${o.km?fd(o.km)+' '+du()+', ':''}${o.kcal} kcal</span></p><p class="mute" style="margin:0">${mins(o.dur)}. Cool down now with the “${r.n}” stretches while your muscles are warm.</p><div class="acts"><button class="btn" style="background:var(--st);color:#fff" data-a="rout" data-id="${r.id}">Start stretches</button><button class="btn ghost" data-a="sheet-close">Later</button></div>`);
+  sheet(`<h2>${TYPES[o.type].n} saved</h2><p style="margin:0" class="num"><span style="font-size:30px" id="asK">${o.km?fd(o.km)+' '+du()+', ':''}${o.kcal} kcal</span></p>${o.rt?'<p class="mute" style="margin:0" id="asH">Checking the hills on your route…</p>':''}<p class="mute" style="margin:0">${mins(o.dur)}. Cool down now with the “${r.n}” stretches while your muscles are warm.</p><div class="acts"><button class="btn" style="background:var(--st);color:#fff" data-a="rout" data-id="${r.id}">Start stretches</button><button class="btn ghost" data-a="sheet-close">Later</button></div>`);
 }
 
 /* ---------- guided player ---------- */
@@ -1146,17 +1276,18 @@ document.addEventListener('click',e=>{
     case 'quick':if(live&&live.type!==b.dataset.t){toast('Finish your current '+TYPES[live.type].n.toLowerCase()+' first');nav('track');break}nav('track');if(!live)startLive(b.dataset.t);break;
     case 'type':if(!live){tType=b.dataset.t;renderTrack()}break;
     case 'start':startLive(tType);break;
-    case 'pause':live.acc=elapsed();live.paused=true;live.last=null;saveLive();renderTrack();break;
-    case 'resume':live.rs=Date.now();live.paused=false;saveLive();wake();renderTrack();break;
+    case 'pause':hold();renderTrack();break;
+    case 'resume':unhold();wake();renderTrack();break;
     case 'finish':finishSheet();break;
-    case 'f-back':closeSheet();live.rs=Date.now();live.paused=false;saveLive();renderTrack();break;
+    case 'f-back':closeSheet();unhold();renderTrack();break;
     case 'f-discard':sheet(`<h2>Discard this ${TYPES[live.type].n.toLowerCase()}?</h2><p class="mute" style="margin:0">${hms(elapsed()/1000)} and ${fd(live.km)} ${du()} will be lost.</p><div class="acts"><button class="btn" data-a="f-discard-yes">Discard</button><button class="btn ghost" data-a="finish">Go back</button></div>`);break;
     case 'f-discard-yes':closeSheet();stopLive();toast('Session discarded');break;
     case 'f-save':{const km=Math.max(0,fromU(+$('#fKm').value||0)),dur=fSec()||60,t=live.type;
-      const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'};const note=$('#fNote').value.trim();if(note)o.note=note;
+      const o={id:'act-'+live.t0,kind:'act',type:t,start:live.t0,dur,km:+km.toFixed(3),kcal:kcalAct(t,km,dur),gps:live.gps==='on'},tot=Math.round((Date.now()-live.t0)/1000);if(tot-dur>=60)o.el=tot;const note=$('#fNote').value.trim();if(note)o.note=note;
       const pts=live.pts||[];let r=null;
-      if(pts.length>=2){r={p:encPoly(pts),t:encTimes(pts.map(x=>x[2])),n:pts.length,acc:live.accN?Math.round(live.accS/live.accN):0};o.rt=1}
-      stopLive();if(r)saveRoute(o.id,r).finally(()=>put(o));else put(o);afterSave(o);break}
+      if(pts.length>=2){r={p:encPoly(pts),t:encTimes(pts.map(x=>x[2])),n:pts.length,acc:live.accN?Math.round(live.accS/live.accN):0};o.rt=1;
+        if(pts.filter(x=>x[3]!=null).length>=pts.length*.8){let la=pts.find(x=>x[3]!=null)[3];r.a=encTimes(pts.map(x=>la=x[3]!=null?x[3]:la))}}
+      stopLive();if(r)saveRoute(o.id,r).finally(()=>{put(o);addHills(o,pts).then(n=>{if(n)hillsSaved(n)})});else put(o);afterSave(o);break}
     case 'sheet-close':closeSheet();break;
     case 'lv':lv=+b.dataset.l;try{localStorage.setItem('rideRise.lv',lv)}catch(x){}renderWorkouts();break;
     case 'plan':startPlan(id,lv);break;
@@ -1171,7 +1302,7 @@ document.addEventListener('click',e=>{
     case 'del':{const o=items.get(id);if(!o)break;closeSheet();del(id);toast('Deleted',()=>put(o));break}
     case 'act':openAct(items.get(id));break;
     case 'fact':{const f=(fFeed[b.dataset.u]||[]).find(x=>x.id===id);if(f)openAct(f,(fProf[b.dataset.u]||{}).name||'Friend');break}
-    case 'gpx':if(actView&&actView.pts)download('ride-and-rise-'+dk(actView.o.start)+'-'+(actView.o.type||'activity')+'.gpx',gpxText(actView.o,actView.pts,actView.times),'application/gpx+xml');break;
+    case 'gpx':if(actView&&actView.pts)download('ride-and-rise-'+dk(actView.o.start)+'-'+(actView.o.type||'activity')+'.gpx',gpxText(actView.o,actView.pts,actView.times,actView.prof),'application/gpx+xml');break;
     case 'auth-mode':authMode=b.dataset.m;authErr='';renderFriends();break;
     case 'auth-reset':{const em=($('#aEmail')||{}).value;if(!em||!em.trim()){authErr='Type your email above, then tap Forgot password.';renderFriends();break}
       FB.sendPasswordResetEmail(fb.auth,em.trim()).then(()=>{authErr='';renderFriends();toast('Password reset email sent to '+em.trim())},e=>{authErr=authText(e);renderFriends()});break}
@@ -1180,6 +1311,8 @@ document.addEventListener('click',e=>{
     case 'adopt-yes':closeSheet();adoptQ=[...items.values()].filter(o=>o._p);flushAdopt();toast('Adding your sessions to your account');break;
     case 'adopt-no':closeSheet();items.forEach((o,k)=>{if(o._p){items.delete(k);idb.del(k).catch(()=>{})}});adoptQ=[];saveLocal();render();break;
     case 'copy-un':if(me)navigator.clipboard.writeText('@'+me.username).then(()=>toast('Username copied'),()=>toast('Your username is @'+me.username));break;
+    case 'pp-add':b.disabled=true;addFriend(b.dataset.u,t=>{if(t){toast(t);b.disabled=false}});break;
+    case 'pp-reload':loadPeople();break;
     case 'fr-accept':FB.updateDoc(fdoc('friendships',id),{status:'accepted',updated:Date.now()}).then(()=>toast('You’re now friends'),()=>toast('Couldn’t accept. Check your connection.'));break;
     case 'fr-del':closeSheet();FB.deleteDoc(fdoc('friendships',id)).then(()=>toast(b.dataset.m||'Done'),()=>toast('Couldn’t update. Check your connection.'));break;
     case 'fr-remove':sheet(`<h2>Remove ${esc(b.dataset.n)}?</h2><p style="margin:0">You’ll stop seeing each other’s sessions. You can add each other again later.</p><div class="acts"><button class="btn" data-a="fr-del" data-id="${esc(id)}" data-m="Friend removed">Remove</button><button class="btn ghost" data-a="sheet-close">Cancel</button></div>`);break;
@@ -1203,7 +1336,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
 document.addEventListener('submit',e=>{const id=e.target.id;if(id==='authF'){e.preventDefault();authSubmit()}else if(id==='setupF'){e.preventDefault();setupSubmit()}else if(id==='addF'){e.preventDefault();addFriend()}});
 window.addEventListener('online',()=>renderFriends());window.addEventListener('offline',()=>renderFriends());
-document.addEventListener('input',e=>{if(e.target.closest('#manual'))manualK();if(e.target.id==='fKm'||e.target.id==='fMin')fK()});
+document.addEventListener('change',e=>{if(e.target.id==='apOn'){const v=e.target.checked;put({...P(),ap:v});if(!v&&live&&live.auto)autoGo(0);toast(v?'Auto-pause on: the timer stops when you stop moving':'Auto-pause off');return}if(e.target.id==='listMe'&&user&&me){const v=e.target.checked;FB.setDoc(fdoc('profiles',user.uid),{listed:v},{merge:true}).then(()=>toast(v?'You’re listed in Find people':'You’re hidden from Find people. Friends can still add you by username.'),()=>{e.target.checked=!v;toast('Couldn’t save. Check your connection.')})}});
+document.addEventListener('input',e=>{if(e.target.id==='pq')renderPeople();if(e.target.closest('#manual'))manualK();if(e.target.id==='fKm'||e.target.id==='fMin')fK()});
 $('#manual').addEventListener('submit',e=>{e.preventDefault();
   const t=$('#mType').value,dur=Math.round((+$('#mMin').value||0)*60),km=Math.max(0,fromU(+$('#mDist').value||0)),[y,m,d]=($('#mDate').value||dk(Date.now())).split('-').map(Number);
   if(dur<60)return;let start=new Date(y,m-1,d,12,0).getTime();if(dk(start)===dk(Date.now()))start=Math.min(Date.now()-dur*1000,Date.now());
@@ -1224,13 +1358,13 @@ $('#imp').addEventListener('change',async e=>{const f=e.target.files[0];e.target
 /* ---------- boot ---------- */
 loadLocal();
 $('#mDate').value=dk(Date.now());$('#mDate').max=dk(Date.now());
-if(live){tType=live.type;if(!live.paused)wake();live.gps=live.gps==='on'?'wait':live.gps;startGps()}
+if(live){tType=live.type;if(live.auto){live.acc=elapsed();live.rs=Date.now();live.auto=0}live.mv=null;if(!live.paused)wake();live.gps=live.gps==='on'?'wait':live.gps;startGps()}
 route();render();
-setInterval(()=>{if(live&&!$('#v-track').hidden)tickLive();if(pl)tickPl()},250);
+setInterval(()=>{autoTick();if(live&&!$('#v-track').hidden)tickLive();if(pl)tickPl()},250);
 initCloud();
 // Installable offline app when served from its own https address (not inside claude.ai's frame).
 if(NATIVE){
-  $('#trackNote').textContent='You can lock your phone and put it in your pocket: recording carries on, with a notification showing. Don’t swipe the app away from your recent apps while recording. Calories are estimates from your weight, speed and time.';
+  $('#trackNote').textContent='You can lock your phone and put it in your pocket: recording carries on, with a notification showing. Don’t swipe the app away from your recent apps while recording. Calories are estimates from your weight, speed, time and the hills you climb.';
   const A=plug('App');if(A)A.addListener('backButton',()=>{if(!$('#sheet').hidden)closeSheet();else if(pl){if(pl.done)closePl();else{pl.q=true;drawPl()}}else if(location.hash&&location.hash!=='#today')nav('today');else A.minimizeApp()});
 }
 try{if(!NATIVE&&'serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window.self)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}

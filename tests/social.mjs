@@ -41,6 +41,8 @@ async function open(label, native) {
       window.Capacitor = { isNativePlatform: () => true, registerPlugin: name => mocks[name] };
     });
   }
+  await ctx.route('**/api.open-meteo.com/**', r => { const n = new URL(r.request().url()).searchParams.get('latitude').split(',').length;
+    r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elevation: Array(n).fill(1650) }) }); });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`[${label}] ${e.message}`));
   page.on('console', m => { const t = m.text(); if (m.type() === 'error' && !/fonts\.g|tile\.openstreetmap|ERR_|Failed to load resource/.test(t)) errors.push(`[${label}] ${t}`); });
@@ -62,6 +64,8 @@ try {
   const A = await open('alice', true), B = await open('bob', false);
   await signUp(A.page, 'Alice', 'alice', 'alice@example.com'); ok('Alice signed up');
   await signUp(B.page, 'Bob', 'bob', 'bob@example.com'); ok('Bob signed up');
+  await B.page.waitForSelector('#people :text("@alice")', { timeout: 10000 }); ok('Find people lists Alice for Bob');
+  if (await B.page.locator('#people :text("@bob")').count() === 0) ok('Find people leaves out yourself'); else fail('Find people lists yourself');
 
   // Alice sends a request; Bob accepts.
   await A.page.fill('#fUser', '@Bob'); await A.page.click('#addF button[type=submit]');
@@ -125,6 +129,18 @@ try {
   if (r5 !== 'ok') ok('stranger cannot change someone else’s friendship'); else fail('stranger changed a friendship');
   const r6 = await C.page.evaluate(async () => { const { FB, fb } = window.RRT; try { await FB.setDoc(FB.doc(fb.fs, 'usernames', 'alice'), { uid: window.RRT.user().uid }); return 'ok'; } catch (e) { return e.code; } });
   if (r6 === 'permission-denied') ok('usernames cannot be stolen'); else fail('username overwrite: ' + r6);
+
+  // Find people: Carol adds Alice from the list, then hides herself from it.
+  await C.page.waitForSelector('#people [data-a=pp-add][data-u=alice]', { timeout: 10000 });
+  await C.page.click('#people [data-a=pp-add][data-u=alice]');
+  await C.page.waitForSelector('#people :text("Requested")', { timeout: 10000 });
+  await A.page.click('nav.tabs a[data-tab=friends]');
+  await A.page.waitForSelector('#reqs :text("Carol")', { timeout: 10000 }); ok('friend request sent from Find people');
+  await C.page.uncheck('#listMe'); await C.page.waitForTimeout(800);
+  const listed = await B.page.evaluate(async () => { const { FB, fb } = window.RRT; const s = await FB.getDocs(FB.query(FB.collection(fb.fs, 'profiles'), FB.where('listed', '==', true))); return s.docs.map(d => d.data().username).sort().join(','); });
+  if (listed === 'alice,bob') ok('someone who hides from Find people is not listed'); else fail('listed profiles: ' + listed);
+  const all = await B.page.evaluate(async () => { const { FB, fb } = window.RRT; try { await FB.getDocs(FB.collection(fb.fs, 'profiles')); return 'ok'; } catch (e) { return e.code; } });
+  if (all === 'permission-denied') ok('nobody can list every profile'); else fail('unfiltered profile list: ' + all);
 
   // Sync: Alice signs in on the web on another device.
   const A2 = await open('alice-web', false);

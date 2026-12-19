@@ -4,7 +4,8 @@ rules_version = '2';
 // - users/{uid}/items:  everything a person logs (private to them)
 // - users/{uid}/routes: full GPS routes (private to them)
 // - users/{uid}/feed:   activity summaries with start/end of the route trimmed (them + accepted friends)
-// - profiles/{uid}:     display name, username, challenge progress (any signed-in user, for friend search)
+// - profiles/{uid}:     display name, username, challenge progress, listed (any signed-in user can open one;
+//                       listing returns only profiles with listed == true, for "Find people")
 // - usernames/{name}:   reserves a username for one account
 // - friendships/{a_b}:  a request or friendship between two people (only those two)
 service cloud.firestore {
@@ -30,7 +31,10 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow read: if signedIn();
+      // Anyone signed in can open one profile (to show a friend's name).
+      // Listing profiles ("Find people") only returns people who chose to be listed.
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.listed == true;
       allow create, update: if isMe(uid)
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
         && request.resource.data.username is string && request.resource.data.username.matches('^[a-z0-9_]{3,20}$');

@@ -30,6 +30,9 @@ const browser = await chromium.launch();
 async function newPage(native, realConfig) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: -1.2921, longitude: 36.8219, accuracy: 8 }, permissions: ['geolocation'] });
   // Keep tests away from the real Firebase project unless a check asks for it.
+  // Stand-in for the elevation service: a steady 3% climb going north, so a ride's climb is known.
+  await ctx.route('**/api.open-meteo.com/**', r => { const la = new URL(r.request().url()).searchParams.get('latitude').split(',').map(Number);
+    r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elevation: la.map(v => Math.round((1600 + (v + 1.2921) * 111320 * 0.03) * 10) / 10) }) }); });
   if (!realConfig) await ctx.route('**/firebase-config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.RR_FIREBASE={apiKey:""};' }));
   if (native) {
     await ctx.addInitScript(() => {
@@ -82,10 +85,20 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.click('[data-a=f-save]'); await page.waitForTimeout(300);
   const dur = await page.evaluate(() => JSON.parse(localStorage.getItem('rideRise.items.v1') || '[]').find(o => o.kind === 'act')?.dur);
   if (dur === rec && dur % 60 !== 0) ok(`ride saved with exact time ${dur} s`); else fail(`ride time saved as ${dur} s, recorded ${rec} s`);
+  // Hills: the route climbs about 8 m (0.28 km at 3%), which adds calories.
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('rideRise.items.v1') || '[]').find(o => o.kind === 'act')?.up != null, null, { timeout: 5000 }).catch(() => {});
+  const h = await page.evaluate(() => JSON.parse(localStorage.getItem('rideRise.items.v1') || '[]').find(o => o.kind === 'act'));
+  const kc = Math.round(87 * 9.81 * (h.up || 0) / 0.25 / 4184);
+  if (h.up >= 5 && h.up <= 12 && h.kc === kc && h.kc > 0 && h.es === 'dem') ok(`ride climb ${h.up} m adds ${h.kc} kcal`); else fail('ride climb wrong: ' + JSON.stringify({ up: h.up, kc: h.kc, es: h.es, kcal: h.kcal }));
+  if (/climbing/.test(await page.textContent('#asH'))) ok('saved sheet mentions the climb'); else fail('saved sheet does not mention the climb: ' + await page.textContent('#asH'));
   await page.screenshot({ path: 'shots/saved.png' });
   await page.click('[data-a=sheet-close]');
   await page.goto(base + '#progress'); await page.waitForTimeout(300);
   if ((await page.textContent('#history')).includes('Ride')) ok('ride saved to history'); else fail('ride missing from history');
+  await page.click('#history .row.tap'); await page.waitForSelector('.sheet .elev svg', { timeout: 5000 }).catch(() => {});
+  const det = await page.textContent('.sheet');
+  if (await page.isVisible('.sheet .elev svg') && /m up/.test(det) && /climbed/.test(det)) ok('ride detail shows the height profile and climb'); else fail('ride detail has no height profile');
+  await page.screenshot({ path: 'shots/ride-hills.png', fullPage: true });
   await ctx.close();
 }
 
@@ -127,6 +140,30 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   await page.waitForTimeout(400);
   const d = parseFloat(await page.textContent('#lDist'));
   if (d >= 0.9 && d <= 1.15) ok(`noisy city GPS: ${d} km for a 1 km ride`); else fail(`noisy city GPS measured ${d} km for a 1 km ride`);
+  await ctx.close();
+}
+
+// 3e. Auto-pause: ride, stop at a junction for 14 s, ride on. The stop is left off the clock and the
+// GPS wobble while standing isn't counted.
+{
+  const { ctx, page } = await newPage(false);
+  await page.goto(base + '#track'); await page.waitForTimeout(300);
+  await page.click('[data-a=start]'); await page.waitForTimeout(1000);
+  let lat = -1.2921, lon = 36.8219; const t0 = Date.now();
+  for (let i = 0; i < 8; i++) { lat += 0.000108; await ctx.setGeolocation({ latitude: lat, longitude: lon, accuracy: 8 }); await page.waitForTimeout(1000); }
+  let paused = '';
+  for (let i = 0; i < 14; i++) { await ctx.setGeolocation({ latitude: lat + (i % 2 ? 0.00002 : -0.00002), longitude: lon + (i % 3 - 1) * 0.00002, accuracy: 8 }); await page.waitForTimeout(1000); if (!paused && /Auto-paused/.test(await page.textContent('#lState'))) paused = await page.textContent('#lTime'); }
+  const still = await dist(page);
+  for (let i = 0; i < 6; i++) { lat += 0.000108; await ctx.setGeolocation({ latitude: lat, longitude: lon, accuracy: 8 }); await page.waitForTimeout(1000); }
+  await page.waitForTimeout(300);
+  const wall = (Date.now() - t0) / 1000, [mm, ss] = (await page.textContent('#lTime')).split(':').map(Number), sec = mm * 60 + ss, d = await dist(page), state = await page.textContent('#lState');
+  if (paused) ok(`auto-paused at a stop (clock held at ${paused})`); else fail('did not auto-pause while standing still');
+  if (sec >= 13 && sec <= 22 && wall - sec >= 8) ok(`moving time ${sec} s of ${Math.round(wall)} s`); else fail(`auto-pause time: clock ${sec} s, wall ${Math.round(wall)} s`);
+  if (still <= 0.12 && d >= 0.13 && d <= 0.2 && /in progress/.test(state)) ok(`resumed by itself, ${d} km`); else fail(`auto-pause distance: ${still} km while stopped, ${d} km at the end, state "${state}"`);
+  // Switched off, a stop keeps the clock running.
+  await page.uncheck('#apOn'); await page.waitForTimeout(200);
+  for (let i = 0; i < 10; i++) { await ctx.setGeolocation({ latitude: lat, longitude: lon + (i % 2) * 0.00002, accuracy: 8 }); await page.waitForTimeout(1000); }
+  if (!/Auto-paused/.test(await page.textContent('#lState'))) ok('auto-pause can be switched off'); else fail('auto-paused although switched off');
   await ctx.close();
 }
 
