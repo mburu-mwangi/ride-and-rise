@@ -34,7 +34,7 @@ async function newPage(native, realConfig) {
   if (native) {
     await ctx.addInitScript(() => {
       const watchers = {}; let n = 0;
-      window.__emit = (lat, lon) => Object.values(watchers).forEach(cb => cb({ latitude: lat, longitude: lon, accuracy: 6, time: Date.now() }));
+      window.__emit = (lat, lon, accuracy = 6, time = Date.now()) => Object.values(watchers).forEach(cb => cb({ latitude: lat, longitude: lon, accuracy, time }));
       window.__watchers = () => Object.keys(watchers).length;
       const mocks = {
         BackgroundGeolocation: { addWatcher: async (o, cb) => { watchers[++n] = cb; window.__opts = o; return String(n); }, removeWatcher: async ({ id }) => { delete watchers[id]; }, openSettings: async () => {} },
@@ -108,6 +108,25 @@ const dist = async page => parseFloat(await page.textContent('#lDist'));
   if (await page.evaluate(() => window.__watchers()) === 0) ok('native watcher stopped after save'); else fail('native watcher still running after save');
   await page.goto(base + '#progress'); await page.waitForTimeout(300);
   if (await page.isHidden('#getApp')) ok('download card hidden inside the app'); else fail('download card shown inside the app');
+  await ctx.close();
+}
+
+// 3a. Noisy city GPS: a 1 km straight ride at 18 km/h with phone-like wobble (steady drift from
+// buildings plus jitter, one fix a second). Smoothing should keep the distance close to 1 km.
+{
+  const { ctx, page } = await newPage(true);
+  await page.goto(base + '#track'); await page.waitForTimeout(300);
+  await page.click('[data-a=start]'); await page.waitForTimeout(800);
+  const km = await page.evaluate(() => {
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, g = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+    const m = 1 / 111320, t0 = Date.now(); let dx = 0, dy = 0;
+    for (let i = 0; i <= 200; i++) { dx = dx * .9 + g() * 3; dy = dy * .9 + g() * 3;
+      window.__emit(-1.2921 + (dy + g() * 4) * m, 36.8219 + (i * 5 + dx + g() * 4) * m, 15, t0 + i * 1000); }
+    return document.querySelector('#lDist').textContent;
+  });
+  await page.waitForTimeout(400);
+  const d = parseFloat(await page.textContent('#lDist'));
+  if (d >= 0.9 && d <= 1.15) ok(`noisy city GPS: ${d} km for a 1 km ride`); else fail(`noisy city GPS measured ${d} km for a 1 km ride`);
   await ctx.close();
 }
 

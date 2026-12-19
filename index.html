@@ -1033,7 +1033,12 @@ function onPos(p){
   if(!live)return;const c=p.coords;live.accu=Math.round(c.accuracy);live.gps='on';
   if(live.paused){live.last=null;return}
   if(c.accuracy>50)return;
-  const pt={lat:c.latitude,lon:c.longitude,t:p.timestamp||Date.now()};
+  // Smooth the fixes (a simple Kalman filter): each new fix pulls the position by how trustworthy
+  // it is, so a wobbly fix near buildings moves the route a little instead of jumping it into a house.
+  const t=p.timestamp||Date.now(),va=Math.max(c.accuracy,3)**2;let k=live.kf;
+  if(!live.last||!k||t<=k.t)k=live.kf={lat:c.latitude,lon:c.longitude,v:va,t};
+  else{const q={ride:4,run:2.5,walk:1.5}[live.type]||3;k.v+=(t-k.t)/1000*q*q;const g=k.v/(k.v+va);k.lat+=g*(c.latitude-k.lat);k.lon+=g*(c.longitude-k.lon);k.v*=1-g;k.t=t}
+  const pt={lat:k.lat,lon:k.lon,t};
   if(live.last){const d=hav(live.last,pt),dt=(pt.t-live.last.t)/1000;if(dt<=0)return;
     if(d/dt*3600>{ride:90,run:30,walk:12}[live.type]){live.last=pt;return}
     if(d<0.004)return;live.km+=d}
